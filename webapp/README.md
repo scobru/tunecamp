@@ -47,7 +47,7 @@ The production bundle is emitted to `dist/` and served by the backend.
 ```
 src/
 ├── components/   # UI by domain (admin/, artist/, player/, layout/, modals/, ui/)
-├── pages/        # route entry points (Home, Library, Network, Admin, Dig, Live, ...)
+├── pages/        # route entry points (Home, Library, Network, Admin, Live, ...)
 ├── stores/       # Zustand stores (useAuthStore, usePlayerStore, useWalletStore, ...)
 ├── services/     # api.ts (REST client), wallet.ts
 ├── hooks/        # custom React hooks

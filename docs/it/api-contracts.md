@@ -29,6 +29,8 @@ Gli URL che il browser carica da solo (stream `<audio>`, link di download, l'Eve
 | `POST` | `/api/auth/password` | Cambia la propria password. Chiude tutte le altre sessioni e restituisce un token nuovo |
 | `POST` | `/api/auth/logout-all` | Chiude tutte le sessioni dell'account, su tutti i dispositivi |
 
+> Gli endpoint cross-istanza per l'autenticazione **FID (Ed25519)** e la sync della libreria si trovano sotto `/api/auth/zen/*` (`/challenge`, `/link`, `/link-code`, `/set`, `/sso`, `/user/:username/public`, `/library/:pub`). Vedi [FID-IDENTITY.md](./FID-IDENTITY.md).
+
 ### Catalogo Musicale (`/api/catalog`, `/api/tracks`, `/api/albums`)
 
 | Metodo | Percorso | Descrizione |
@@ -105,6 +107,16 @@ Tutte le route richiedono l'autenticazione. Vedi [COLLAB.md](COLLAB.md) per la d
 | `POST` | `/api/payments/verify` | Verifica una transazione on-chain (ETH/USDC) su Base |
 | `GET`  | `/api/payments/download/:trackId?code=...` | Scarica una traccia acquistata tramite codice di sblocco |
 | `GET`  | `/api/payments/rate/USD` | Tasso di cambio corrente ETH/USD |
+
+### AI Library Assistant (`/api/ai`)
+
+Richiede una sessione autenticata (`requireUser`). Vedi [ai-integrations.md](./ai-integrations.md).
+
+| Metodo | Percorso | Descrizione |
+|--------|----------|-------------|
+| `GET`  | `/api/ai/status` | Verifica se OpenRouter è configurato e restituisce l'ID del modello attivo |
+| `POST` | `/api/ai/chat` | Esegue un turno dell'assistente con tool calling (`messages`, `context` opzionale) e restituisce `proposals` in anteprima |
+| `POST` | `/api/ai/apply` | Applica le proposte selezionate su tracce, album, artisti o azioni di sistema e sincronizza i tag dei file |
 
 ### Metadati e Ricerca Esterna (`/api/metadata`)
 

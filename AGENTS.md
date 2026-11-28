@@ -16,7 +16,7 @@ Monorepo, three subprojects:
 
 ## Local Contracts
 
-Full session rules live in `.claude/CLAUDE.md` (git workflow, architecture decisions) — read it before editing. Summary of what must not be violated:
+Session rules that must not be violated:
 
 - **Branching**: `dev` is the integration branch. Never commit to `main` or branch off `main`. Feature/fix branches merge into `dev`; `dev` promotes to `main` for releases.
 - **Before every push**: update `CHANGELOG.md` and bump `package.json` version (semver: patch/minor/major).

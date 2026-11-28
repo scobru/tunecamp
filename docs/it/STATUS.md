@@ -1,8 +1,8 @@
 # Stato del Progetto
 
-Un quadro sincero di quanto ciascuna parte di TuneCamp sia pronta per la produzione. Aggiornato al 22 Agosto 2026.
+Un quadro sincero di quanto ciascuna parte di TuneCamp sia pronta per la produzione. Aggiornato al 28 Novembre 2026.
 
-**In generale**: progetto giovane, gestito da un singolo maintainer. Solido per un singolo artista self-hosted o una piccola etichetta in grado di tollerare qualche difetto; non è ancora un sostituto immediato per una piattaforma gestita. Oltre 600 test automatizzati, nessun audit di sicurezza esterno.
+**In generale**: progetto giovane, gestito da un singolo maintainer. Solido per un singolo artista self-hosted o una piccola etichetta in grado di tollerare qualche difetto; non è ancora un sostituto immediato per una piattaforma gestita. Oltre 2.700 test automatizzati in 241 file di test, nessun audit di sicurezza esterno.
 
 ## Per area
 
@@ -18,6 +18,8 @@ Un quadro sincero di quanto ciascuna parte di TuneCamp sia pronta per la produzi
 | Live streaming (HLS) | **Nuovo** | Migrato di recente da mesh WebRTC a HLS lato server; testato in contesti reali limitati. |
 | Radio (stazione HLS) | **Nuovo** | Stazione sempre attiva da playlist + mix dinamici per genere; loop di concatenazione FFmpeg. Vedi [radio.md](./radio.md). |
 | Server MCP | **Nuovo / opzionale** | Espone il catalogo ai client IA (ricerca, statistiche, scansione) tramite SSE, protetto da token. Vedi [mcp-setup-guide.md](./mcp-setup-guide.md). |
+| AI Library Assistant | **Nuovo / opzionale** | Assistente OpenRouter con tool calling in Maintenance e My Catalog con diff anteprima-e-applica. Vedi [ai-integrations.md](./ai-integrations.md). |
+| Identità FID & Library Sync | **Beta / opzionale** | SSO cross-istanza Ed25519, ricollegamento self-service/admin e sincronizzazione libreria cifrata su HTTP. Vedi [FID-IDENTITY.md](./FID-IDENTITY.md). |
 | Collab | **Nuovo** | Costruzione collaborativa di brani multi-artista su una istanza: progetti condivisi/privati, cronologia versioni append-only, upload stem. Collaborazione aperta (ogni artista può contribuire), solo versioning — nessun realtime. Vedi [COLLAB.md](./COLLAB.md). |
 | Pannello di sistema amministratore | **Nuovo** | Metriche in tempo reale di CPU/RAM/archiviazione/attività per il rilevamento di leak. Vedi [monitoring.md](./monitoring.md). |
 | Bot Telegram | **Beta** | Funzionale, copertura dei test più limitata. |

@@ -70,8 +70,9 @@ import — they just arrive with the filename as the title.
 
 ## 3. Run the scan
 
-Scanning is **not** automatic on startup. Trigger it from
-**`/admin` → Maintenance tab → `Rescan Library`**.
+TuneCamp watches `TUNECAMP_MUSIC_DIR` in real time (`TUNECAMP_WATCH_LIBRARY=true` by default; set `TUNECAMP_WATCH_LIBRARY=false` to disable): new audio files or folders dropped in while the server is running are automatically imported as **private draft albums** once writes settle.
+
+A full scan does **not** run automatically on startup. For files copied before starting the server or bulk edits on disk, trigger one manually from **`/admin` → Maintenance tab → `Rescan Library`**.
 
 That one button walks the whole library folder, reads tags, generates
 waveforms, extracts cover art, and skips files it has already imported, so it

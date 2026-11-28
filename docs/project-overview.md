@@ -13,6 +13,7 @@ TuneCamp is a federated, self-hosted music platform that combines a personal mus
 ## Notable Features
 
 - **Radio**: an always-on HLS station broadcast from the instance's library — admins mix custom playlists and dynamic per-genre playlists. See [radio.md](./radio.md).
+- **AI Library Assistant**: tool-using OpenRouter assistant in Admin Maintenance and My Catalog that inspects the library, looks up official release tracklists, and stages preview-and-apply diffs. See [ai-integrations.md](./ai-integrations.md).
 - **AI access (MCP)**: a Model Context Protocol server lets AI clients (e.g. Claude Desktop) search the catalog and run actions over a token-gated channel. See [mcp-setup-guide.md](./mcp-setup-guide.md).
 - **Admin System panel**: live CPU/RAM/storage/background-task metrics for spotting memory leaks. See [monitoring.md](./monitoring.md).
 - **Extensibility**: built-in backend providers (metadata, streaming, storage, …) behind per-provider registries. Acquisition (search/download from external sources) lives in Sidecamp, the desktop companion app.
@@ -159,7 +160,7 @@ The dialog windows are collected here. The main ones:
 
 - **Auth & setup**: `AuthModal`, `SetupWizardModal`.
 - **Publishing & import**: `UploadTracksModal`, `AdminReleaseModal`, `AdminTrackModal`,
-  `AdminArtistModal`, `AdminAssetModal`, `BatchTrackEditModal`, `ArtistMetadataPickerModal`,
+  `AdminArtistModal`, `AdminAssetModal`, `BatchTrackEditModal`,
   `CreatePostModal`, `ImportBandcampReleaseModal`, `AddYouTubeTrackModal`.
 - **Purchase/unlock**: `CheckoutModal`, `UnlockModal`, `UnlockCodeManager`, `SubscriptionModal`.
 - **Playlists & tracks**: `CreateUserPlaylistModal`, `PlaylistModal`,

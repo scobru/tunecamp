@@ -34,20 +34,18 @@ The official central SSO and identity portal is deployed at:
 
 ## 🔄 Two-Step Linking Handshake Workflow
 
-1. **Step 1 (Instance $\rightarrow$ fid-portal.vercel.app)**:
-   - On local TuneCamp settings, user clicks **"Genera Challenge di Vincolo"** (`GET /api/auth/zen/challenge`).
+1. **Step 1 (Instance → fid-portal.vercel.app)**:
+   - On local TuneCamp settings, user clicks **"Generate Link Challenge"** (`GET /api/auth/zen/challenge`).
    - Instance generates a one-time challenge nonce `{ instanceDomain, username, nonce, timestamp }`.
    - User copies the **Challenge JSON**.
 
-2. **Step 2 (fid-portal.vercel.app $\rightarrow$ Instance)**:
-   - On `fid-portal.vercel.app/profile.html`, user opens **"Link Instance"** $\rightarrow$ **"Firma Challenge Istanza"**.
+2. **Step 2 (fid-portal.vercel.app → Instance)**:
+   - On `fid-portal.vercel.app/profile.html`, user opens **"Link Instance"** → **"Sign Instance Challenge"**.
    - User pastes the Challenge JSON.
    - Portal signs the challenge with the user's private identity key and generates a **Passport JSON**.
    - User copies the **Passport JSON** and pastes it back into the local TuneCamp instance to activate the verified link.
 
 ---
-
-## 🔑 Endpoints
 
 ## 🔁 After `fid` 5.0: relinking an account
 
@@ -68,6 +66,8 @@ npm run fid:relink -- <username> <new-public-key>   # add --db path/to/db if it 
 The new public key is the one the FID profile page shows after signing in again. The tool refuses a malformed key or one another account owns, signs the account's sessions out, resets its passports (they were issued for the old key) and removes the old identity's library records, which nobody can read any more. Accounts that do have a password can log in normally and link the new key from their profile.
 
 ---
+
+## 🔑 Endpoints
 
 ### 1. Generate Challenge
 
@@ -97,7 +97,7 @@ The new public key is the one the FID profile page shows after signing in again.
 {
   "zenPubKey": "bE9DAycqb9gbxMJHTxh5RRxVQRPpG-wrCojHVl0s9sM",
   "challenge": { ... },
-  "seaSignature": "SEA.sign_signature_data"
+  "seaSignature": "<base64url Ed25519 signature>"
 }
 ```
 

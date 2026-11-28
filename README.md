@@ -1,6 +1,6 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Documentation](https://img.shields.io/badge/Docs-GitHub%20Pages-blue)](https://scobru.github.io/tunecamp/)
-[![Website](https://img.shields.io/badge/Website-Tunecamp-blue)](https://tunecamp.vercel.app)
+[![Website](https://img.shields.io/badge/Website-Tunecamp-blue)](https://www.tunecamp.org)
 
 ## Why This Exists
 
@@ -65,7 +65,7 @@ TuneCamp supports three distinct operating modes, selectable during the setup wi
 - 🔍 **Full-text Search**: Search across artists, albums, and tracks with fuzzy matching.
 - 📈 **Scrobbling**: Optional Last.fm and ListenBrainz scrobbling (configured per-user in settings).
 - 🧩 **Metadata Providers**: Discogs, MusicBrainz, iTunes, TheAudioDB, Spotify, Bandcamp, and SoundCloud for tagging and enrichment.
-- 🔊 **Smart Streaming**: Provider fallback for missing local files via SoundCloud and Bandcamp, with caching and automatic retries.
+- 🔊 **External Streaming**: Stream linked SoundCloud and Bandcamp tracks alongside your local audio library.
 
 ### Decentralization & Federation
 
@@ -113,7 +113,7 @@ TuneCamp supports three distinct operating modes, selectable during the setup wi
 ### Deployment
 
 - 📦 **Docker Ready**: Multi-stage Dockerfile with health checks, optimized for production.
-- 🚀 **CapRover Support**: One-click deploy with automatic cache busting.
+- 🚀 **Cloud & PaaS Ready**: Works behind Nginx, Traefik, CapRover, and Railway (one-click template).
 - 📱 **PWA Support**: Installable as a Progressive Web App with offline service worker.
 
 ## TuneCamp Ecosystem
@@ -245,6 +245,7 @@ Configuration is managed via environment variables (or an `.env` file).
 | `TUNECAMP_PORT`         | Server listen port                                     | `1970`                                                   |
 | `TUNECAMP_MUSIC_DIR`    | Path the **server** reads the music library from. Under Docker the compose file pins this to `/music`; set it yourself only when running from source | `./music`                                                |
 | `TUNECAMP_MUSIC_PATH`   | **Docker Compose only.** Folder on the **host** to mount as the library. This is the one to set in a Docker deployment | `./music`                                                |
+| `TUNECAMP_WATCH_LIBRARY` | Watch `TUNECAMP_MUSIC_DIR` for new files and auto-import them as draft albums (`false` to disable) | `true`                                                   |
 | `TUNECAMP_DB_PATH`      | Path to the SQLite database                            | `./tunecamp.db`                                          |
 | `TUNECAMP_JWT_SECRET`   | JWT signing secret (auto-generated if not set)         | _auto_                                                   |
 | `TUNECAMP_ADMIN_USER`   | Default admin username                                 | `admin`                                                  |
@@ -278,7 +279,7 @@ Configuration is managed via environment variables (or an `.env` file).
 | :------------------------------ | :--------------------------------------------------------------- | :---------------- |
 | `TUNECAMP_TELEGRAM_BOT_TOKEN`   | Telegram Bot API token for ingestion                             | —                 |
 | `TUNECAMP_TELEGRAM_MASTER_ID`   | Telegram User ID of the master administrator                     | —                 |
-| `OPENROUTER_API_KEY`            | OpenRouter API key for the Linda AI assistant                    | —                 |
+| `OPENROUTER_API_KEY`            | OpenRouter API key for the AI Library Assistant                  | —                 |
 | `OPENROUTER_MODEL`              | OpenRouter model id                                              | `openrouter/free` |
 | `DISCOGS_TOKEN`                 | Discogs API token for metadata matching (also settable in admin) | —                 |
 
@@ -357,7 +358,7 @@ Tunecamp uses a role-based access control (RBAC) system with tiered permissions:
 - **Instance Owner (Root Admin)**: Full system control, server identity, and global configuration.
 - **Manager (Full Admin)**: User monitoring, federation management, and cross-artist content control.
 - **Curator (Super User)**: Advanced library management, metadata correction, and global content visibility.
-- **Listener (Standard User)**: Content upload, discography management, and personal profile interaction.
+- **Listener (Standard User)**: Streaming, playlists, favorites, comments, and personal profile interaction (uploading/publishing requires an approved Listener-Artist profile — see [docs/ROLES.md](docs/ROLES.md)).
 
 See the [Roles & Permissions Guide →](docs/ROLES.md)
 

@@ -48,7 +48,7 @@ Optional integrations (Telegram, OpenRouter/AI, metadata providers, YouTube/yt-d
 Zustand stores, one per concern:
 
 - `useAuthStore`: logged-in user, JWT/session state, role.
-- `useConfigStore`: backend integration health (Soulseek, iTunes, MusicBrainz, Discogs, Telegram, OpenRouter, Stripe, MoonPay, YouTube, Spotify, …) used to drive plugin status badges.
+- `useConfigStore`: backend integration health (iTunes, MusicBrainz, Discogs, Telegram, OpenRouter, Stripe, YouTube, Spotify, SoundCloud, Bandcamp, Deezer, Last.fm, ListenBrainz, Brevo, …) used to drive plugin status badges.
 - `useSiteSettingsStore`: public site settings and per-module visibility flags (`hideLive`, `hideStore`, `hideSocial`, `hideNetwork`, `hideSamples`, `hideCollab`) consumed by `ModuleGuard`.
 - `usePlayerStore`: playback state — current track, queue, shuffle/original queue, volume, progress (persisted).
 - `useNowPlayingStore`: the user's "now listening" presence opt-in, kept in sync with the player heartbeat.
@@ -63,7 +63,7 @@ Zustand stores, one per concern:
 
 ### 6. Services (`services/`)
 
-- `api.ts`: single `API` object wrapping every REST call to the TuneCamp backend (auth, catalog, uploads, payments, admin, radio, dig, …).
+- `api.ts`: single `API` object wrapping every REST call to the TuneCamp backend (auth, catalog, uploads, payments, admin, radio, ai, collab, samples, …).
 - `wallet.ts`: browser wallet management (connection, signing, on-chain transactions via ethers).
 
 ### 7. Utilities (`utils/`)

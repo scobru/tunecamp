@@ -41,10 +41,7 @@ Stripe Connect ti consente di instradare i pagamenti in valuta fiat direttamente
 
 ---
 
-
----
-
-## 4. Email Transazionali
+## 3. Email Transazionali
 
 ### Brevo (Recupero Password)
 Il login di TuneCamp richiede solo username e password, senza un server di posta integrato — le API HTTP di Brevo inviano l'email di "reset password".
@@ -58,7 +55,7 @@ Senza `BREVO_API_KEY`/`BREVO_SENDER_EMAIL` configurati, `/forgot-password` rispo
 
 ---
 
-## 5. Messaggistica e Social
+## 4. Messaggistica e Social
 
 ### Bot Telegram (Ingestione Rapida)
 1. Cerca [@BotFather](https://t.me/BotFather) su Telegram.
@@ -68,13 +65,13 @@ Senza `BREVO_API_KEY`/`BREVO_SENDER_EMAIL` configurati, `/forgot-password` rispo
 
 ---
 
-## 6. Peer-to-Peer (P2P)
+## 5. Peer-to-Peer (P2P)
 
 L'acquisizione di contenuti P2P (Soulseek, BitTorrent, yt-dlp) è gestita dall'[app desktop Sidecamp](./sidecamp.md), un compagno standalone che funziona sulla tua macchina locale e sincronizza i download con la tua istanza TuneCamp. Consulta [Sidecamp](./sidecamp.md) per le istruzioni di configurazione.
 
 ---
 
-## 7. Configurazione del Server
+## 6. Configurazione del Server
 
 Tutte queste chiavi possono essere configurate in due modi:
 
@@ -84,8 +81,6 @@ Crea un file `.env` nella root del progetto:
 STRIPE_SECRET_KEY=sk_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 OPENROUTER_API_KEY=sk-or-v1-...
-TUNECAMP_GDRIVE_CLIENT_ID=...
-TUNECAMP_GDRIVE_CLIENT_SECRET=...
 TUNECAMP_TELEGRAM_BOT_TOKEN=...
 TUNECAMP_TELEGRAM_MASTER_ID=...
 BREVO_API_KEY=...
@@ -97,7 +92,7 @@ Molte di queste chiavi possono essere inserite direttamente nell'interfaccia di 
 
 ---
 
-## 8. Model Context Protocol (MCP)
+## 7. Model Context Protocol (MCP)
 
 Se desideri connettere un chatbot AI esterno (es. Claude Desktop) a TuneCamp, puoi utilizzare il server MCP integrato. I client si autenticano con token personali per utente (Bearer `tc_...`) che possono essere generati dal tuo Profilo nell'applicazione web.
 Per la guida alla configurazione e su come utilizzare lo script di bridge, vedi [mcp-setup-guide.md](./mcp-setup-guide.md).

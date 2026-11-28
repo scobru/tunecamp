@@ -48,7 +48,7 @@ Le integrazioni opzionali (Telegram, OpenRouter/AI, provider di metadati, YouTub
 Store Zustand, uno per ciascuna area:
 
 - `useAuthStore`: utente connesso, stato sessione/JWT, ruolo.
-- `useConfigStore`: salute delle integrazioni backend (Soulseek, iTunes, MusicBrainz, Discogs, Telegram, OpenRouter, Stripe, MoonPay, YouTube, Spotify, …) usata per i badge di stato dei plugin.
+- `useConfigStore`: salute delle integrazioni backend (iTunes, MusicBrainz, Discogs, Telegram, OpenRouter, Stripe, YouTube, Spotify, SoundCloud, Bandcamp, Deezer, Last.fm, ListenBrainz, Brevo, …) usata per i badge di stato dei plugin.
 - `useSiteSettingsStore`: impostazioni pubbliche dell'istanza e flag di visibilità per modulo (`hideLive`, `hideStore`, `hideSocial`, `hideNetwork`, `hideSamples`, `hideCollab`) consumati da `ModuleGuard`.
 - `usePlayerStore`: stato di riproduzione — traccia corrente, coda, coda originale/shuffle, volume, avanzamento (persistito).
 - `useNowPlayingStore`: preferenza opt-in "now listening" dell'utente, sincronizzata con l'heartbeat del player.
@@ -63,7 +63,7 @@ Store Zustand, uno per ciascuna area:
 
 ### 6. Servizi (`services/`)
 
-- `api.ts`: singolo oggetto `API` che avvolge tutte le chiamate REST al backend di TuneCamp (auth, catalogo, upload, pagamenti, admin, radio, dig, …).
+- `api.ts`: singolo oggetto `API` che avvolge tutte le chiamate REST al backend di TuneCamp (auth, catalogo, upload, pagamenti, admin, radio, ai, collab, samples, …).
 - `wallet.ts`: gestione del wallet nel browser (connessione, firma dei messaggi, transazioni on-chain tramite ethers).
 
 ### 7. Utility (`utils/`)

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tunecamp REST API
-  version: 2.0.0
+  version: 6.5.1
   description: |
     The Tunecamp API provides programmatic access to the platform's music library, artists, albums, tracks,
     releases, playlists, and administrative functions. It supports the decentralized music ecosystem via
@@ -14,7 +14,7 @@ info:
 
     ## Subsonic API
     For Subsonic/OpenSubsonic client compatibility, use the `/rest` endpoint.
-    See [SUBSONIC.md](./SUBSONIC.md) for the full endpoint reference.
+    See [subsonic.md](./subsonic.md) for the full endpoint reference.
 
 servers:
   - url: /api
@@ -1222,6 +1222,348 @@ paths:
         '200':
           description: Proxied resource.
 
+  # ── Session & FID Auth Extensions ───────────────────────────────────────────
+  /auth/url-token:
+    post:
+      summary: Issue Short-Lived URL Token
+      tags: [Authentication]
+      description: Issues a 10-minute URL-scoped token for `<audio>` streams, downloads, EventSource, and backups.
+      operationId: createUrlToken
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Short-lived URL token issued.
+        '401':
+          description: Not authenticated.
+
+  /auth/logout-all:
+    post:
+      summary: Sign Out Everywhere
+      tags: [Authentication]
+      description: Revokes all active sessions for the current account by incrementing `token_version`.
+      operationId: logoutAll
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: All sessions revoked.
+        '401':
+          description: Not authenticated.
+
+  /auth/zen/link-code:
+    post:
+      summary: Mint Self-Service FID Relink Code
+      tags: [Authentication]
+      description: Generates a single-use 5-minute code so the signed-in user can link a new Ed25519 FID key from the portal.
+      operationId: createFidLinkCode
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Single-use link code returned.
+        '401':
+          description: Not authenticated.
+
+  /auth/zen/set:
+    post:
+      summary: Bind FID Identity via Link Code
+      tags: [Authentication]
+      description: Completes self-service FID key binding using a challenge signed by the new Ed25519 key and the single-use link code.
+      operationId: setFidIdentity
+      responses:
+        '200':
+          description: FID identity bound to account.
+        '400':
+          description: Invalid or expired link code or signature.
+
+  /auth/zen/library/{pub}:
+    get:
+      summary: Fetch Encrypted Library Sync Records
+      tags: [Authentication]
+      description: Returns library sync records changed after `since` (including tombstones). Requires `X-Fid-Auth` Ed25519 request signature.
+      operationId: getFidLibrarySync
+      parameters:
+        - name: pub
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Synced records returned.
+        '401':
+          description: Missing or invalid `X-Fid-Auth` signature.
+    put:
+      summary: Upsert Library Sync Records
+      tags: [Authentication]
+      description: Upserts up to 200 encrypted library records (or public `shared` playlists) using last-write-wins timestamps. Requires `X-Fid-Auth`.
+      operationId: putFidLibrarySync
+      parameters:
+        - name: pub
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Records merged.
+        '413':
+          description: Batch or per-identity storage quota exceeded.
+
+  /auth/zen/library/{pub}/account:
+    get:
+      summary: Resolve FID Public Key to Local Account
+      tags: [Authentication]
+      description: Returns `{ username }` if this instance holds an active account linked to `pub`, or `404` otherwise.
+      operationId: getFidLibraryAccount
+      parameters:
+        - name: pub
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Active linked account username.
+        '404':
+          description: Key not linked on this instance.
+
+  /auth/zen/library/{pub}/shared/{id}:
+    get:
+      summary: Get Public Shared Playlist
+      tags: [Authentication]
+      description: Serves a publicly shared playlist published via FID library sync without authentication.
+      operationId: getFidSharedPlaylist
+      parameters:
+        - name: pub
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Shared playlist payload.
+        '404':
+          description: Shared playlist not found or tombstoned.
+
+  # ── AI Library Assistant ────────────────────────────────────────────────────
+  /ai/status:
+    get:
+      summary: Get AI Assistant Status
+      tags: [AI]
+      description: Returns whether OpenRouter is configured and the active model ID.
+      operationId: getAiStatus
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: AI assistant configuration status.
+
+  /ai/chat:
+    post:
+      summary: Chat with AI Library Assistant
+      tags: [AI]
+      description: Runs a tool-calling assistant turn over the local library and external metadata providers, returning a message and staged diff proposals.
+      operationId: chatAiAssistant
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Assistant response and optional diff proposals.
+
+  /ai/apply:
+    post:
+      summary: Apply Staged AI Proposals
+      tags: [AI]
+      description: Applies user-confirmed track, album, artist, or admin system proposals from the AI Library Assistant.
+      operationId: applyAiProposals
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Proposals applied.
+
+  # ── Collab ──────────────────────────────────────────────────────────────────
+  /collab:
+    get:
+      summary: List Collab Projects
+      tags: [Collab]
+      description: Lists collaborative projects (`mine=true` scopes to the caller's own).
+      operationId: listCollabProjects
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: mine
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: List of collab projects.
+    post:
+      summary: Create Collab Project
+      tags: [Collab]
+      description: Creates a new collaborative project (requires publishing rights).
+      operationId: createCollabProject
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Project created.
+
+  /collab/{id}:
+    get:
+      summary: Get Collab Project Details
+      tags: [Collab]
+      description: Returns project metadata, version snapshots, and uploaded stems.
+      operationId: getCollabProject
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Collab project details.
+    delete:
+      summary: Delete Collab Project
+      tags: [Collab]
+      description: Deletes a collab project and its stems (owner only).
+      operationId: deleteCollabProject
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Project deleted.
+
+  /collab/{id}/versions:
+    post:
+      summary: Save Collab Version Snapshot
+      tags: [Collab]
+      description: Appends an immutable version snapshot (`state`, optional `note`) to a collab project.
+      operationId: createCollabVersion
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '201':
+          description: Version snapshot saved.
+
+  /collab/{id}/stems:
+    post:
+      summary: Upload Collab Stem
+      tags: [Collab]
+      description: Uploads an audio stem (`multipart/form-data`) to a collab project.
+      operationId: uploadCollabStem
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '201':
+          description: Stem uploaded.
+
+  /collab/{id}/stems/{stemId}/download:
+    get:
+      summary: Download Collab Stem
+      tags: [Collab]
+      description: Streams or downloads a stem's audio file.
+      operationId: downloadCollabStem
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: stemId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Stem audio stream.
+
+  /collab/{id}/stems/{stemId}:
+    delete:
+      summary: Delete Collab Stem
+      tags: [Collab]
+      description: Deletes an uploaded stem (stem author or project owner).
+      operationId: deleteCollabStem
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: stemId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Stem deleted.
+
+  # ── Model Context Protocol (MCP) ────────────────────────────────────────────
+  /mcp/sse:
+    get:
+      summary: Open MCP SSE Stream
+      tags: [MCP]
+      description: Opens the Server-Sent Events channel for external AI clients (`Bearer tc_...` or `FID <pub>`).
+      operationId: openMcpSse
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: SSE stream established.
+
+  /mcp/message:
+    post:
+      summary: Send MCP JSON-RPC Message
+      tags: [MCP]
+      description: Handles a JSON-RPC request for an active MCP SSE session.
+      operationId: postMcpMessage
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: JSON-RPC message accepted.
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1394,8 +1736,6 @@ components:
         visibility:
           type: string
           enum: [public, private, unlisted]
-        published_to_gundb:
-          type: boolean
         published_to_ap:
           type: boolean
         price:

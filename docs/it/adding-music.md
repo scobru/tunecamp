@@ -72,8 +72,9 @@ vengono importati — arrivano semplicemente con il nome del file come titolo.
 
 ## 3. Lancia la scansione
 
-La scansione **non** è automatica all'avvio. Si lancia da
-**`/admin` → scheda Maintenance → `Rescan Library`**.
+TuneCamp monitora `TUNECAMP_MUSIC_DIR` in tempo reale (`TUNECAMP_WATCH_LIBRARY=true` di default; imposta `TUNECAMP_WATCH_LIBRARY=false` per disattivarlo): i nuovi file o cartelle audio copiati mentre il server è avviato vengono importati automaticamente come **album bozza privati** appena la scrittura termina.
+
+All'avvio del server, invece, **non** parte una scansione completa automatica. Per i file già presenti prima dell'avvio o dopo modifiche massive su disco, avvia una scansione manuale da **`/admin` → scheda Maintenance → `Rescan Library`**.
 
 Quel pulsante percorre tutta la cartella della libreria, legge i tag, genera le
 waveform, estrae le copertine e salta i file già importati: puoi ripremerlo dopo

@@ -132,7 +132,7 @@ export default defineConfig({
 				},
 
 				editLink: {
-					pattern: "https://github.com/scobru/tunecamp/edit/main/docs/:path",
+					pattern: "https://github.com/scobru/tunecamp/edit/dev/docs/:path",
 					text: "Edit this page on GitHub",
 				},
 			},
@@ -245,7 +245,7 @@ export default defineConfig({
 				},
 
 				editLink: {
-					pattern: "https://github.com/scobru/tunecamp/edit/main/docs/:path",
+					pattern: "https://github.com/scobru/tunecamp/edit/dev/docs/:path",
 					text: "Modifica questa pagina su GitHub",
 				},
 			},

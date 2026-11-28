@@ -34,20 +34,18 @@ Il portale centralizzato SSO e d'identità ufficiale è distribuito su:
 
 ## 🔄 Flusso di Vincolo a Due Passaggi (Handshake)
 
-1. **Passo 1 (Istanza $\rightarrow$ fid-portal.vercel.app)**:
+1. **Passo 1 (Istanza → fid-portal.vercel.app)**:
    - Nelle impostazioni locali di TuneCamp, l'utente clicca **"Genera Challenge di Vincolo"** (`GET /api/auth/zen/challenge`).
    - L'istanza genera un nonce monouso `{ instanceDomain, username, nonce, timestamp }`.
    - L'utente copia il **JSON del Challenge**.
 
-2. **Passo 2 (fid-portal.vercel.app $\rightarrow$ Istanza)**:
-   - Su `fid-portal.vercel.app/profile.html`, l'utente apre **"Collega Istanza"** $\rightarrow$ **"Firma Challenge Istanza"**.
+2. **Passo 2 (fid-portal.vercel.app → Istanza)**:
+   - Su `fid-portal.vercel.app/profile.html`, l'utente apre **"Collega Istanza"** → **"Firma Challenge Istanza"**.
    - L'utente incolla il JSON del Challenge.
    - Il portale firma il challenge con la chiave privata d'identità dell'utente e genera un **JSON del Passaporto**.
    - L'utente copia il **JSON del Passaporto** e lo incolla nuovamente nell'istanza locale TuneCamp per attivare il collegamento verificato.
 
 ---
-
-## 🔑 Endpoint
 
 ## 🔁 Dopo `fid` 5.0: ricollegare un account
 
@@ -68,6 +66,8 @@ npm run fid:relink -- <username> <nuova-chiave-pubblica>   # aggiungi --db perco
 La nuova chiave pubblica è quella mostrata dalla pagina del profilo FID dopo aver rifatto l'accesso. Lo strumento rifiuta una chiave malformata o già usata da un altro account, disconnette le sessioni dell'account, azzera i passaporti (erano emessi per la vecchia chiave) e rimuove i record della libreria della vecchia identità, che nessuno può più leggere. Gli account che hanno una password possono accedere normalmente e collegare la nuova chiave dal profilo.
 
 ---
+
+## 🔑 Endpoint
 
 ### 1. Genera Challenge
 
@@ -97,7 +97,7 @@ La nuova chiave pubblica è quella mostrata dalla pagina del profilo FID dopo av
 {
   "zenPubKey": "bE9DAycqb9gbxMJHTxh5RRxVQRPpG-wrCojHVl0s9sM",
   "challenge": { ... },
-  "seaSignature": "SEA.sign_signature_data"
+  "seaSignature": "<firma Ed25519 base64url>"
 }
 ```
 
@@ -174,7 +174,7 @@ La nuova chiave pubblica è quella mostrata dalla pagina del profilo FID dopo av
 
 - **Origine Dati**: Aggrega `publicReleases`, `publicLikes`, `publicPlaylists` da tutte le istanze collegate tramite le loro rotte `/api/auth/zen/user/:username/public`.
 - **Archiviazione**: Salva i dati per-istanza in cache nel `localStorage` (`tunecamp_instance_data`).
-- **Tab**: Pubblicazioni, Preferiti (stelle), Playlist — ognuna mostra il badge dell'istanza.
+- **Tab**: Pubblicazioni, Preferiti (stelle), Album, Playlist, Artisti — ognuna mostra il badge dell'istanza.
 - **Sincronizzazione Automatica**: Al login, `loadLinkedInstances()` recupera il registro e sincronizza automaticamente le istanze verificate.
 - **Sincronizzazione Manuale**: Pulsante "Sincronizza" per ogni istanza nell'elenco delle Istanze Collegate.
 - **Sync della libreria (player)**: quando un'identità è collegata a un'istanza, il player può replicare la libreria dell'ascoltatore (preferiti, album, artisti, playlist) su quell'istanza. I record sono cifrati nel browser con una chiave derivata dalla chiave d'identità; l'istanza conserva solo testo cifrato. Vedi sotto.

@@ -8,7 +8,6 @@ interface HealthStatus {
   telegram: { active: boolean };
   openrouter: { configured: boolean; model: string };
   stripe: { configured: boolean; webhookConfigured: boolean };
-  moonpay: { configured: boolean };
   youtube: { online: boolean };
   spotify: { online: boolean };
   soundcloud: { online: boolean };
