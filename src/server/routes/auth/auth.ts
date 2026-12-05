@@ -643,3 +643,4 @@ export function createAuthRoutes(container: ServiceContainer): Router {
 
 	return router;
 }
+

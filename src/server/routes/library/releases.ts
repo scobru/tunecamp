@@ -182,26 +182,29 @@ export function createReleaseRouter(container: ServiceContainer): Router {
                             const numericId = parseInt(rawId, 10);
                             if (isNaN(numericId) || seenIds.has(numericId)) continue;
                             const starredRelease = library.getRelease(numericId);
+                            if (!starredRelease) continue;
+                            // Only expose starred releases the caller is allowed to see
+                            // (public/unlisted, or their own/artist-linked).
+                            if (
+                                starredRelease.visibility !== "private" ||
+                                starredRelease.owner_id === req.userId ||
+                                (req.artistId && starredRelease.artist_id === req.artistId)
+                            ) {
+                                releases.push({ ...starredRelease, is_formal_release: true });
+                                seenIds.add(starredRelease.id);
+                            }
+                        }
+                    }
+                        for (const rawId of starredSet) {
+                            const numericId = parseInt(rawId, 10);
+                            if (isNaN(numericId) || seenIds.has(numericId)) continue;
+                            const starredRelease = library.getRelease(numericId);
                             if (starredRelease) {
                                 releases.push({ ...starredRelease, is_formal_release: true });
                                 seenIds.add(starredRelease.id);
                             }
                         }
                     }
-                } else {
-                    // For anonymous users, only show public formal releases
-                    releases = library.getReleases(VisibilityProfile.PUBLIC_STAGE).map(r => ({ ...r, is_formal_release: true }));
-                }
-                return releases.map((r: any) => ({
-                    ...r,
-                    coverImage: r.coverImage ?? r.cover_path,
-                    starred: username
-                        ? (starredSet.has(String(r.id)) || Boolean(social?.isStarred?.(username, "album", String(r.id))))
-                        : false,
-                    rating: username
-                        ? (ratingsMap?.get(String(r.id)) ?? social?.getItemRating?.(username, "album", String(r.id)) ?? 0)
-                        : 0,
-                }));
             });
         } catch (error) {
             console.error("Error getting releases:", error);
