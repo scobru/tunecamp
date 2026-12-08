@@ -1222,7 +1222,7 @@ paths:
         '200':
           description: Proxied resource.
 
-  # ── Session & FID Auth Extensions ───────────────────────────────────────────
+  # ── Session Auth Extensions ───────────────────────────────────────────────
   /auth/url-token:
     post:
       summary: Issue Short-Lived URL Token
@@ -1533,7 +1533,7 @@ paths:
     get:
       summary: Open MCP SSE Stream
       tags: [MCP]
-      description: Opens the Server-Sent Events channel for external AI clients (`Bearer tc_...` or `FID <pub>`).
+      description: Opens the Server-Sent Events channel for external AI clients (`Bearer tc_...` API token or session JWT).
       operationId: openMcpSse
       security:
         - bearerAuth: []
