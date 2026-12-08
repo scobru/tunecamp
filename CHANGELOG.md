@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Listeners could not favorite artists shown in the Artists list.** `POST /api/artists/:id/star` required both public artist visibility and a formal release; it now accepts the same artists the list shows (public/unlisted, or any public release, album or track).
+
 ### Added
 
 - **Tool-using AI Library Assistant (`/api/ai/status`, `/api/ai/chat`, `/api/ai/apply`) with preview-and-apply diffs.** Ask the assistant in plain language (e.g. *"find the real track titles for this album"*) in **Admin → Maintenance** or via the contextual **Ask AI** button in **My Catalog → Tracks**, **My Catalog → Albums**, and **Album Details**. The assistant inspects your library, looks up official release tracklists (including track positions and durations) from iTunes, MusicBrainz, and Discogs via `MetadataProvider.getReleaseDetails()`, and stages track/album/artist/system changes as a selectable `before → after` diff proposal that only persists when you click **Apply**.
