@@ -18,7 +18,7 @@ import { createImportRoutes } from "./routes/library/import.js";
 import { createStatsRoutes } from "./routes/admin/stats.js";
 import { createUsersRoutes } from "./routes/auth/users.js";
 import { createZenRoutes } from "./routes/auth/zen.js";
-import { createLibrarySyncRoutes } from "./routes/auth/library.js";
+import { createLibraryRoutes, createLibrarySyncRoutes } from "./routes/auth/library.js";
 import { createMcpRoutes } from "./routes/api/mcp.js";
 import { createAiRoutes } from "./routes/api/ai.js";
 import { createCommentsRoutes } from "./routes/network/comments.js";
@@ -118,6 +118,7 @@ export function registerRoutes(
 		createAuthRoutes(container),
 	);
 	app.use("/api/auth/zen/library", createLibrarySyncRoutes(container));
+	app.use("/api/library", createLibraryRoutes(container));
 	app.use("/api/auth/zen", createZenRoutes(container));
 	app.use(
 		"/api/admin",

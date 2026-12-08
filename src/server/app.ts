@@ -218,6 +218,25 @@ export function createApp(config: ServerConfig): AppSetupResult {
         });
     });
 
+    // /api/library is the website's library sync (another origin). It authenticates with a
+    // Bearer token the page holds and sends explicitly, never with cookies, so a cross-site
+    // request cannot ride an ambient session: the origin is not the boundary, the token is.
+    // A request carrying cookies still falls through to the strict path.
+    const libraryCors = cors({
+        origin: '*',
+        credentials: false,
+        methods: ['GET', 'PUT', 'POST', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization'],
+    });
+    app.use('/api/library', (req, res, next) => {
+        if (req.headers.cookie) return next();
+        libraryCors(req, res, (err?: any) => {
+            if (err) return next(err);
+            res.locals.skipStrictCors = true;
+            next();
+        });
+    });
+
     app.use((req, res, next) => {
         if (res.locals.skipStrictCors) {
             return next();

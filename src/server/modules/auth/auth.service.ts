@@ -15,6 +15,7 @@ if (typeof global !== "undefined" && !global.crypto) {
 const SALT_ROUNDS = 10;
 const JWT_EXPIRES_IN = "7d";
 const URL_TOKEN_EXPIRES_IN = "10m";
+const LIBRARY_TOKEN_EXPIRES_IN = "30d";
 
 export interface TokenPayload {
 	isAdmin: boolean;
@@ -25,14 +26,18 @@ export interface TokenPayload {
 	userId: number;
 	tokenVersion: number;
 	isRootAdmin?: boolean;
-	/** "url": a short-lived token meant for a URL query string (see issueUrlToken). */
-	scope?: "url";
+	/**
+	 * "url": a short-lived token meant for a URL query string (see issueUrlToken).
+	 * "library": opens only /api/library, for the website's library sync (see generateLibraryToken).
+	 */
+	scope?: "url" | "library";
 }
 
 export interface AuthService {
 	hashPassword(password: string): Promise<string>;
 	verifyPassword(password: string, hash: string): Promise<boolean>;
 	generateToken(payload: TokenPayload): string;
+	generateLibraryToken(payload: TokenPayload): string;
 	issueUrlToken(sessionToken: string): Promise<string | null>;
 	verifyToken(token: string): Promise<TokenPayload | null>;
 	revokeTokens(userId: number): void;
@@ -560,6 +565,11 @@ export function createAuthService(
 			return jwt.sign(payload, jwtSecret, { expiresIn: JWT_EXPIRES_IN });
 		},
 
+		/** Library-sync token for the website; revoked with the account's other tokens. */
+		generateLibraryToken(payload: TokenPayload): string {
+			return jwt.sign({ ...payload, scope: "library" }, jwtSecret, { expiresIn: LIBRARY_TOKEN_EXPIRES_IN });
+		},
+
 		/**
 		 * A 10-minute copy of a session for <audio>, <a download> and EventSource,
 		 * which cannot send an Authorization header. URLs land in access logs,
@@ -567,7 +577,7 @@ export function createAuthService(
 		 */
 		async issueUrlToken(sessionToken: string): Promise<string | null> {
 			const payload = await this.verifyToken(sessionToken);
-			if (!payload || payload.scope === "url") return null;
+			if (!payload || payload.scope) return null;
 			const { scope: _scope, ...claims } = payload;
 			return jwt.sign({ ...claims, scope: "url" }, jwtSecret, { expiresIn: URL_TOKEN_EXPIRES_IN });
 		},

@@ -1,4 +1,4 @@
-import { Router, text } from "express";
+import { Router, json, text } from "express";
 import crypto from "node:crypto";
 import { verifySignature } from "fid";
 import type { ServiceContainer } from "../../core/container.js";
@@ -92,26 +92,14 @@ export function createLibrarySyncRoutes(container: ServiceContainer): Router {
 	// GET /:pub/shared/:id — the one public read: a playlist its owner chose to publish.
 	router.get("/:pub/shared/:id", (req, res) => {
 		if (!PUB_RE.test(req.params.pub)) return res.status(404).json({ error: "Not found" });
-		const row = db
-			.prepare("SELECT d, at FROM library_sync WHERE pub = ? AND bucket = 'shared' AND id = ? AND del = 0")
-			.get(req.params.pub, req.params.id) as { d: string; at: number } | undefined;
-		if (!row) return res.status(404).json({ error: "Not found" });
-		try {
-			res.json({ ...JSON.parse(row.d), at: row.at });
-		} catch {
-			res.status(404).json({ error: "Not found" });
-		}
+		sendShared(db, req.params.pub, req.params.id, res);
 	});
 
 	// GET /:pub?since=<ms> — every record changed after `since`, tombstones included.
 	router.get("/:pub", async (req, res) => {
 		const pub = await authenticate(req, res);
 		if (!pub) return;
-		const since = Math.max(0, Number(req.query.since) || 0);
-		const records = db
-			.prepare("SELECT bucket, id, d, at, del FROM library_sync WHERE pub = ? AND at > ? ORDER BY at LIMIT ?")
-			.all(pub, since, MAX_ROWS_PER_PUB);
-		res.json({ records });
+		res.json({ records: pullRecords(db, pub, req.query.since) });
 	});
 
 	// PUT /:pub — upserts a batch; a record only lands if it is newer than the one stored.
@@ -124,25 +112,126 @@ export function createLibrarySyncRoutes(container: ServiceContainer): Router {
 		} catch {
 			return res.status(400).json({ error: "Invalid JSON" });
 		}
-		if (!Array.isArray(records) || records.length > MAX_RECORDS_PER_PUT || !records.every(isRecord)) {
-			return res.status(400).json({ error: "Invalid records" });
+		pushRecords(db, pub, records, res);
+	});
+
+	return router;
+}
+
+type Db = import("better-sqlite3").Database;
+
+/** Storage key for an account that syncs with a password login; `:` keeps it apart from FID pub keys. */
+const userKey = (userId: number) => `u:${userId}`;
+
+function sendShared(db: Db, key: string, id: string, res: any) {
+	const row = db
+		.prepare("SELECT d, at FROM library_sync WHERE pub = ? AND bucket = 'shared' AND id = ? AND del = 0")
+		.get(key, id) as { d: string; at: number } | undefined;
+	if (!row) return res.status(404).json({ error: "Not found" });
+	try {
+		res.json({ ...JSON.parse(row.d), at: row.at });
+	} catch {
+		res.status(404).json({ error: "Not found" });
+	}
+}
+
+function pullRecords(db: Db, key: string, sinceParam: unknown) {
+	const since = Math.max(0, Number(sinceParam) || 0);
+	return db
+		.prepare("SELECT bucket, id, d, at, del FROM library_sync WHERE pub = ? AND at > ? ORDER BY at LIMIT ?")
+		.all(key, since, MAX_ROWS_PER_PUB);
+}
+
+function pushRecords(db: Db, key: string, records: unknown, res: any) {
+	if (!Array.isArray(records) || records.length > MAX_RECORDS_PER_PUT || !records.every(isRecord)) {
+		return res.status(400).json({ error: "Invalid records" });
+	}
+	const usage = db
+		.prepare("SELECT COUNT(*) AS rows, COALESCE(SUM(LENGTH(d)), 0) AS bytes FROM library_sync WHERE pub = ?")
+		.get(key) as { rows: number; bytes: number };
+	const incoming = (records as SyncRecord[]).reduce((n, r) => n + r.d.length, 0);
+	if (usage.rows + records.length > MAX_ROWS_PER_PUB || usage.bytes + incoming > MAX_BYTES_PER_PUB) {
+		return res.status(413).json({ error: "Library storage limit reached" });
+	}
+	const upsert = db.prepare(
+		`INSERT INTO library_sync (pub, bucket, id, d, at, del) VALUES (?, ?, ?, ?, ?, ?)
+		 ON CONFLICT(pub, bucket, id) DO UPDATE SET d = excluded.d, at = excluded.at, del = excluded.del
+		 WHERE excluded.at > library_sync.at`,
+	);
+	db.transaction((rows: SyncRecord[]) => {
+		for (const r of rows) upsert.run(key, r.bucket, r.id, r.del ? "" : r.d, r.at, r.del);
+	})(records as SyncRecord[]);
+	res.json({ ok: true, stored: records.length });
+}
+
+/**
+ * The same library sync for a plain username + password account, mounted at /api/library.
+ *
+ * The website (another origin) logs in with POST /login and gets a `scope: "library"` token:
+ * it opens only these routes, never a session, so a leak on the website cannot take over the
+ * account. Records are stored under `u:<userId>`; shared playlists are read by username.
+ */
+export function createLibraryRoutes(container: ServiceContainer): Router {
+	const authService = container.authService;
+	const db = ((container.database as any).db || container.database) as Db;
+	const router = Router();
+	router.use(json({ limit: MAX_BODY }));
+
+	// POST /login — { username, password } → { token, username }
+	router.post("/login", rateLimit({ windowMs: 15 * 60 * 1000, max: 20 }), async (req, res) => {
+		const { username, password } = req.body || {};
+		if (typeof username !== "string" || typeof password !== "string" || !username || !password) {
+			return res.status(400).json({ error: "Username and password required" });
 		}
-		const usage = db
-			.prepare("SELECT COUNT(*) AS rows, COALESCE(SUM(LENGTH(d)), 0) AS bytes FROM library_sync WHERE pub = ?")
-			.get(pub) as { rows: number; bytes: number };
-		const incoming = (records as SyncRecord[]).reduce((n, r) => n + r.d.length, 0);
-		if (usage.rows + records.length > MAX_ROWS_PER_PUB || usage.bytes + incoming > MAX_BYTES_PER_PUB) {
-			return res.status(413).json({ error: "Library storage limit reached" });
+		const result = await authService.authenticateUser(username, password);
+		if (!result || !result.success || !result.isActive) return res.status(401).json({ error: "Invalid credentials" });
+		const user = authService.getAdminById(result.id) as any;
+		// A default password must be changed on the instance before it can be used anywhere else.
+		if (await authService.isDefaultPassword(user.username)) {
+			return res.status(403).json({ error: "Change your default password on the instance first" });
 		}
-		const upsert = db.prepare(
-			`INSERT INTO library_sync (pub, bucket, id, d, at, del) VALUES (?, ?, ?, ?, ?, ?)
-			 ON CONFLICT(pub, bucket, id) DO UPDATE SET d = excluded.d, at = excluded.at, del = excluded.del
-			 WHERE excluded.at > library_sync.at`,
-		);
-		db.transaction((rows: SyncRecord[]) => {
-			for (const r of rows) upsert.run(pub, r.bucket, r.id, r.del ? "" : r.d, r.at, r.del);
-		})(records as SyncRecord[]);
-		res.json({ ok: true, stored: records.length });
+		const token = authService.generateLibraryToken({
+			isAdmin: false,
+			username: user.username,
+			artistId: null,
+			role: result.role,
+			isActive: true,
+			userId: result.id,
+			tokenVersion: result.tokenVersion || 0,
+		});
+		res.json({ token, username: user.username });
+	});
+
+	// GET /shared/:username/:id — public read of a playlist its owner chose to publish.
+	router.get("/shared/:username/:id", (req, res) => {
+		const owner = db
+			.prepare("SELECT id FROM admin WHERE username = ? COLLATE NOCASE AND is_active = 1")
+			.get(req.params.username) as { id: number } | undefined;
+		if (!owner) return res.status(404).json({ error: "Not found" });
+		sendShared(db, userKey(owner.id), req.params.id, res);
+	});
+
+	async function authenticate(req: any, res: any): Promise<string | null> {
+		const header = String(req.headers.authorization || "");
+		const payload = header.startsWith("Bearer ") ? await authService.verifyToken(header.slice(7)) : null;
+		// A url-scoped token belongs in a query string, not here.
+		if (!payload || payload.scope === "url") {
+			res.status(401).json({ error: "Not signed in" });
+			return null;
+		}
+		return userKey(payload.userId);
+	}
+
+	// GET /me?since=<ms> — every record changed after `since`, tombstones included.
+	router.get("/me", async (req, res) => {
+		const key = await authenticate(req, res);
+		if (key) res.json({ records: pullRecords(db, key, req.query.since) });
+	});
+
+	// PUT /me — { records } upserts a batch; a record only lands if it is newer than the one stored.
+	router.put("/me", async (req, res) => {
+		const key = await authenticate(req, res);
+		if (key) pushRecords(db, key, req.body?.records, res);
 	});
 
 	return router;

@@ -181,6 +181,8 @@ The new public key is the one the FID profile page shows after signing in again.
 
 ### 9. Library Sync (website player)
 
+> **Superseded for the website player** by the password-based `/api/library` routes (see [api-contracts.md](./api-contracts.md#library-sync)). The FID routes below stay only until FID is removed; existing `?pl=<pub>.<id>@host` links keep resolving through them meanwhile.
+
 Cross-device sync of a listener's library, plus public shared playlists. Plain HTTP, no relay.
 
 - **Endpoints** (all under `/api/auth/zen/library/:pub`, wildcard CORS, no cookies):

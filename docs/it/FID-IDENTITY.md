@@ -183,6 +183,8 @@ La nuova chiave pubblica è quella mostrata dalla pagina del profilo FID dopo av
 
 Sincronizzazione tra dispositivi della libreria di un ascoltatore, più le playlist condivise pubbliche. HTTP semplice, nessun relay.
 
+> **Sostituita per il player del sito** dalle route `/api/library` con login a password (vedi [api-contracts.md](../api-contracts.md#library-sync)). Le route FID qui sotto restano solo finché FID non viene rimosso.
+
 - **Endpoint** (tutti sotto `/api/auth/zen/library/:pub`, CORS aperto, nessun cookie):
   - `GET /:pub?since=<ms>` — i record cambiati dopo `since`, tombstone incluse. Firmato.
   - `PUT /:pub` — inserisce o aggiorna `{ records: [{ bucket, id, d, at, del }] }`. Un record viene accettato solo se `at` è più recente di quello salvato (vince l'ultima scrittura). Firmato.

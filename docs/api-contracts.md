@@ -31,6 +31,17 @@ URLs the browser loads by itself (`<audio>` streams, download links, the board E
 
 > Cross-instance **FID (Ed25519)** authentication and library sync endpoints live under `/api/auth/zen/*` (`/challenge`, `/link`, `/link-code`, `/set`, `/sso`, `/user/:username/public`, `/library/:pub`). See [FID-IDENTITY.md](./FID-IDENTITY.md).
 
+### Library Sync (`/api/library`)
+
+The website player's cross-device library. Wildcard CORS for requests without cookies; the bearer token is the credential.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/library/login` | `{ username, password }` → `{ token, username }`. Token has `scope: "library"`, lasts 30 days, opens only these routes. `403` while the account still has a default password. 20 attempts / 15 min per IP |
+| `GET` | `/api/library/me?since=<ms>` | Records changed after `since` (tombstones included). `Authorization: Bearer <library or session token>` |
+| `PUT` | `/api/library/me` | `{ records: [{ bucket, id, d, at, del }] }`; last write wins by `at`. Buckets: `favorites`, `albums`, `artists`, `playlists`, `shared`. Limits: 200 records/request, 64 KB/record, 5000 records and 8 MB per account (`413`) |
+| `GET` | `/api/library/shared/:username/:id` | A playlist its owner published, `{ name, owner, items, at }`. Anonymous |
+
 ### Music Catalog (`/api/catalog`, `/api/tracks`, `/api/albums`)
 
 | Method | Path | Description |

@@ -19,7 +19,8 @@ function makeAuthService(overrides: Partial<AuthService> & { payload?: TokenPayl
     const svc: any = {
         verifyToken: jest.fn(async (token: string) =>
             token === 'valid-token' || token === 'tc_app' ? payload
-                : token === 'url-token' && payload ? { ...payload, scope: 'url' } : null
+                : token === 'url-token' && payload ? { ...payload, scope: 'url' }
+                : token === 'library-token' && payload ? { ...payload, scope: 'library' } : null
         ),
         getUserByUsername: jest.fn(() => undefined),
         getUserByZenPubKey: jest.fn(() => undefined),
@@ -129,6 +130,15 @@ describe('auth middleware query-token scoping', () => {
 
     test('a url token is not a session: refused in the Authorization header', async () => {
         const req = makeReq('/api/playlists', { header: 'Bearer url-token' });
+        const res = makeRes();
+        await middleware.requireUser(req, res, next);
+
+        expect(next).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(401);
+    });
+
+    test('a library token is not a session: refused in the Authorization header', async () => {
+        const req = makeReq('/api/playlists', { header: 'Bearer library-token' });
         const res = makeRes();
         await middleware.requireUser(req, res, next);
 

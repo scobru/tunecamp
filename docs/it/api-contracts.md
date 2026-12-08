@@ -31,6 +31,17 @@ Gli URL che il browser carica da solo (stream `<audio>`, link di download, l'Eve
 
 > Gli endpoint cross-istanza per l'autenticazione **FID (Ed25519)** e la sync della libreria si trovano sotto `/api/auth/zen/*` (`/challenge`, `/link`, `/link-code`, `/set`, `/sso`, `/user/:username/public`, `/library/:pub`). Vedi [FID-IDENTITY.md](./FID-IDENTITY.md).
 
+### Sync libreria (`/api/library`)
+
+La libreria cross-device del player del sito. CORS aperto per richieste senza cookie; la credenziale è il bearer token.
+
+| Metodo | Path | Descrizione |
+| --- | --- | --- |
+| `POST` | `/api/library/login` | `{ username, password }` → `{ token, username }`. Token con `scope: "library"`, dura 30 giorni, apre solo queste route. `403` finché l'account ha una password di default. 20 tentativi / 15 min per IP |
+| `GET` | `/api/library/me?since=<ms>` | Record cambiati dopo `since` (tombstone incluse). `Authorization: Bearer <token library o di sessione>` |
+| `PUT` | `/api/library/me` | `{ records: [{ bucket, id, d, at, del }] }`; vince l'ultima scrittura per `at`. Bucket: `favorites`, `albums`, `artists`, `playlists`, `shared`. Limiti: 200 record/richiesta, 64 KB/record, 5000 record e 8 MB per account (`413`) |
+| `GET` | `/api/library/shared/:username/:id` | Una playlist pubblicata dal proprietario, `{ name, owner, items, at }`. Anonimo |
+
 ### Catalogo Musicale (`/api/catalog`, `/api/tracks`, `/api/albums`)
 
 | Metodo | Percorso | Descrizione |

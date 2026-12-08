@@ -61,9 +61,9 @@ export function createAuthMiddleware(authService: AuthService) {
         const payload = await authService.verifyToken(token);
         if (!payload) return null;
         // A URL carries only a short url-scoped token (or a tc_ API token an app chose
-        // to put there), never the 7-day session; and a url token is not a session.
+        // to put there), never the 7-day session; and a scoped token (url, library) is not a session.
         if (fromQuery && !token.startsWith("tc_") && payload.scope !== "url") return null;
-        if (!fromQuery && payload.scope === "url") return null;
+        if (!fromQuery && payload.scope) return null;
         return payload;
     }
 
