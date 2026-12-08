@@ -409,10 +409,12 @@ export function createArtistsRoutes(container: ServiceContainer): Router {
         if (!artist) return res.status(404).json({ error: "Artist not found" });
 
         if (req.context && !VisibilityGuardian.can(req.context, Capability.VIEW_PRIVATE_LIBRARY)) {
-            const isPublic = artist.visibility === 'public' || artist.visibility === 'unlisted';
-            // Also check if they have at least one formal release to be considered "Public Stage"
-            const hasFormalRelease = library.getReleasesByArtist(artist.id).length > 0;
-            if (!isPublic || !hasFormalRelease) {
+            // Same rule as GET /: whatever a listener can see in the list, they can favorite
+            const isPublic = artist.visibility === 'public' || artist.visibility === 'unlisted'
+                || library.getReleasesByArtist(artist.id, VisibilityProfile.PUBLIC_STAGE).length > 0
+                || library.getAlbumsByArtist(artist.id, VisibilityProfile.PUBLIC_STAGE).length > 0
+                || library.getTracksByArtist(artist.id, VisibilityProfile.PUBLIC_STAGE).length > 0;
+            if (!isPublic) {
                 return res.status(403).json({ error: "You can only favorite public artists" });
             }
         }
