@@ -6,7 +6,7 @@ Tunecamp leverages two primary technologies to enable a decentralized music ecos
 
 Tunecamp discovers other instances by **gossip over HTTP** — there is no central relay and no shared registry. An instance crawls outward from a set of seed instances (its ActivityPub-followed TuneCamp sites plus `TUNECAMP_FEDERATION_SEEDS`), validates that each peer is a live TuneCamp via its NodeInfo, and stores the reachable set in local SQLite (`federated_instances`). Implemented in `src/server/modules/network/federated-discovery.service.ts`.
 
-> **History**: earlier versions used the **Zen** decentralized graph for instance signaling, and before that for user identity (SEA keypairs), Zen-first auth, wallet derivation, and cross-instance roaming. **Zen has been removed entirely** (PRs #369/#370/#372): authentication is username/password (JWT), discovery is the HTTP gossip described here, and catalogs are exchanged directly over HTTP. The `zen` dependency and all `TUNECAMP_ZEN_*` env vars are gone. FID identities themselves are now plain Ed25519 keys (`fid` 5.0.0), still carried in the `zen_pub` / `zenPubKey` fields.
+> **History**: earlier versions used the **Zen** decentralized graph for instance signaling, and before that for user identity (SEA keypairs), Zen-first auth, wallet derivation, and cross-instance roaming. **Zen has been removed entirely** (PRs #369/#370/#372): authentication is username/password (JWT), discovery is the HTTP gossip described here, and catalogs are exchanged directly over HTTP. The `zen` dependency and all `TUNECAMP_ZEN_*` env vars are gone. FID cross-instance identity was removed too (2026-12).
 
 ### Key Roles
 
@@ -73,7 +73,7 @@ ActivityPub allows Tunecamp to communicate with other platforms like Mastodon, P
 
 ### Implementation Details
 
-- **Keys**: RSA 4096-bit keypairs are automatically generated for every artist. Listener accounts get their own keypair too, written at registration, at password/FID login (`ensureUserKeys`), or — for FID SSO — derived deterministically from the `apSeed` (see `FID-IDENTITY.md`).
+- **Keys**: RSA 4096-bit keypairs are automatically generated for every artist. Listener accounts get their own keypair too, written at registration or at login (`ensureUserKeys`).
 - **An actor only exists once its keys do**: the actor dispatcher returns `null` for an account with no `ap_public_key`, so `/users/{handle}` and its WebFinger record both 404. The webapp therefore asks the server rather than guessing the handle — `GET /api/users/me/fediverse` returns `{ hasActor, handle, actorUri }`, and the Profile page hides the Fediverse Identity panel when `hasActor` is false.
 - **Attachments**: Broadcasts include "Audio" attachments (direct stream links) and "Image" attachments (cover art).
 - **Public URL**: Federation requires `TUNECAMP_PUBLIC_URL` to be correctly configured with `https`.

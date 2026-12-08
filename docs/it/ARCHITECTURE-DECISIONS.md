@@ -24,11 +24,11 @@
 - `sync-tags` (riscrittura tag ID3 da DB) è mantenuto solo come azione manuale su richiesta.
 - La dedup via `file_path` tramite `mergeTracks` è corretta; la riorganizzazione del filesystem no.
 
-### Rimozione di Zen e identità FID
+### Rimozione di Zen e FID
 - **ZEN DB / ZEN è stato completamente rimosso** (PR #370, 15-06-2026). Non re-importare `zen`, `zendb.service`, `zen.worker` o `gun`.
 - La scoperta delle istanze ora utilizza **HTTP federato** (NodeInfo `/.well-known/nodeinfo`, endpoint `/peers`, gossip crawler).
-- L'**SSO FID** (`/api/auth/zen/*`) resta attivo per i passaporti di identità decentralizzata e i collegamenti tra istanze. Da `fid` 5.0.0 le identità sono semplici chiavi **Ed25519** (WebCrypto nel browser, `node:crypto` sul server); i nomi delle rotte e dei campi `zen_pub` / `zenPubKey` restano invariati per compatibilità sul wire.
-- **La sync della libreria è HTTP semplice.** Il player del sito sincronizza la libreria dell'ascoltatore tramite `/api/auth/zen/library/:pub` su un'istanza dove l'identità è collegata: richieste firmate (`X-Fid-Auth`), record cifrati lato client, nessun relay. Lo spazio è limitato per identità e accettato solo per account attivi.
+- **FID è stato rimosso** (2026-12). Il login è username + password per istanza; non esiste identità o SSO tra istanze. Gli account creati da FID non hanno password: un amministratore ne imposta una (Admin → Utenti) o il proprietario usa il reset via email. Le colonne e tabelle `zen_*` / `fid_*` restano solo perché i database esistenti si aprano.
+- **La sync della libreria è HTTP semplice con un account per istanza.** Il player del sito fa login con username e password sull'istanza dell'ascoltatore (`POST /api/library/login`) e riceve un token con `scope: "library"`, valido solo su `/api/library/*` (il middleware di sessione lo rifiuta), per 30 giorni, revocato insieme agli altri token dell'account. I record sono salvati in chiaro sotto `u:<userId>` in `library_sync`: la password arriva comunque all'istanza al login, quindi la cifratura lato client non nasconderebbe nulla al gestore. Lo spazio è limitato per account.
 
 ### Federazione & Autenticazione
 - L'autenticazione è **username + password + JWT, per-istanza**. Nessun SSO cross-istanza, nessuna identità crittografica portabile.

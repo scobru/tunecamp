@@ -83,7 +83,6 @@ Several maintenance scripts are available under `src/tools/`:
 |--------|---------|---------|
 | `backup.ts` | `node dist/tools/backup.js ./backups` | Creates a timestamped database backup |
 | `restore.ts` | `node dist/tools/restore.js ./backups/tunecamp-<date>.db --force` | Restores from a backup |
-| `relink-fid.ts` | `npm run fid:relink -- <username> <new-public-key>` | Relinks an account to a new Ed25519 FID public key |
 | `generate-codes.ts` | — | Generates unlock codes for releases |
 | `relink-tracks.ts` | — | Updates audio file paths after moving the library |
 | `clean-folders.ts` | — | Cleans empty or orphaned folders in the music directory |

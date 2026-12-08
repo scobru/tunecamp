@@ -1222,7 +1222,7 @@ paths:
         '200':
           description: Proxied resource.
 
-  # ── Session & FID Auth Extensions ───────────────────────────────────────────
+  # ── Session Auth Extensions ───────────────────────────────────────────────
   /auth/url-token:
     post:
       summary: Issue Short-Lived URL Token
@@ -1251,44 +1251,39 @@ paths:
         '401':
           description: Not authenticated.
 
-  /auth/zen/link-code:
+  /library/login:
     post:
-      summary: Mint Self-Service FID Relink Code
-      tags: [Authentication]
-      description: Generates a single-use 5-minute code so the signed-in user can link a new Ed25519 FID key from the portal.
-      operationId: createFidLinkCode
+      summary: Sign In for Library Sync
+      tags: [Library Sync]
+      description: 'Exchanges username and password for a library-scoped token (30 days) that opens only `/library/*`. `403` while the account has a default password.'
+      operationId: libraryLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: '`{ token, username }`.'
+        '401':
+          description: Invalid credentials.
+        '403':
+          description: Account still uses a default password.
+
+  /library/me:
+    get:
+      summary: Fetch Library Sync Records
+      tags: [Library Sync]
+      description: Records changed after `since`, tombstones included.
+      operationId: getLibrarySync
       security:
         - bearerAuth: []
-      responses:
-        '200':
-          description: Single-use link code returned.
-        '401':
-          description: Not authenticated.
-
-  /auth/zen/set:
-    post:
-      summary: Bind FID Identity via Link Code
-      tags: [Authentication]
-      description: Completes self-service FID key binding using a challenge signed by the new Ed25519 key and the single-use link code.
-      operationId: setFidIdentity
-      responses:
-        '200':
-          description: FID identity bound to account.
-        '400':
-          description: Invalid or expired link code or signature.
-
-  /auth/zen/library/{pub}:
-    get:
-      summary: Fetch Encrypted Library Sync Records
-      tags: [Authentication]
-      description: Returns library sync records changed after `since` (including tombstones). Requires `X-Fid-Auth` Ed25519 request signature.
-      operationId: getFidLibrarySync
       parameters:
-        - name: pub
-          in: path
-          required: true
-          schema:
-            type: string
         - name: since
           in: query
           required: false
@@ -1296,52 +1291,46 @@ paths:
             type: integer
       responses:
         '200':
-          description: Synced records returned.
+          description: '`{ records: [{ bucket, id, d, at, del }] }`.'
         '401':
-          description: Missing or invalid `X-Fid-Auth` signature.
+          description: Not signed in.
     put:
       summary: Upsert Library Sync Records
-      tags: [Authentication]
-      description: Upserts up to 200 encrypted library records (or public `shared` playlists) using last-write-wins timestamps. Requires `X-Fid-Auth`.
-      operationId: putFidLibrarySync
-      parameters:
-        - name: pub
-          in: path
-          required: true
-          schema:
-            type: string
+      tags: [Library Sync]
+      description: Upserts up to 200 records (`favorites`, `albums`, `artists`, `playlists`, `shared`); last write wins by `at`.
+      operationId: putLibrarySync
+      security:
+        - bearerAuth: []
       responses:
         '200':
           description: Records merged.
+        '400':
+          description: Invalid records.
         '413':
-          description: Batch or per-identity storage quota exceeded.
+          description: Per-account storage limit reached.
 
-  /auth/zen/library/{pub}/account:
+  /library/me/instance:
     get:
-      summary: Resolve FID Public Key to Local Account
-      tags: [Authentication]
-      description: Returns `{ username }` if this instance holds an active account linked to `pub`, or `404` otherwise.
-      operationId: getFidLibraryAccount
-      parameters:
-        - name: pub
-          in: path
-          required: true
-          schema:
-            type: string
+      summary: Account Snapshot for Import
+      tags: [Library Sync]
+      description: The account's public releases and playlists, starred items and followed artists on this instance, for the website player's import.
+      operationId: getLibraryInstanceSnapshot
+      security:
+        - bearerAuth: []
       responses:
         '200':
-          description: Active linked account username.
-        '404':
-          description: Key not linked on this instance.
+          description: '`{ publicProfile, publicReleases, publicPlaylists, publicLikes, publicArtists }`.'
+        '401':
+          description: Not signed in.
 
-  /auth/zen/library/{pub}/shared/{id}:
+  /library/shared/{username}/{id}:
     get:
       summary: Get Public Shared Playlist
-      tags: [Authentication]
-      description: Serves a publicly shared playlist published via FID library sync without authentication.
-      operationId: getFidSharedPlaylist
+      tags: [Library Sync]
+      description: A playlist its owner published from the website player. Anonymous.
+      operationId: getSharedPlaylist
       parameters:
-        - name: pub
+        - name: username
           in: path
           required: true
           schema:
@@ -1353,9 +1342,9 @@ paths:
             type: string
       responses:
         '200':
-          description: Shared playlist payload.
+          description: '`{ name, owner, items, at }`.'
         '404':
-          description: Shared playlist not found or tombstoned.
+          description: Not found or unpublished.
 
   # ── AI Library Assistant ────────────────────────────────────────────────────
   /ai/status:
@@ -1544,7 +1533,7 @@ paths:
     get:
       summary: Open MCP SSE Stream
       tags: [MCP]
-      description: Opens the Server-Sent Events channel for external AI clients (`Bearer tc_...` or `FID <pub>`).
+      description: Opens the Server-Sent Events channel for external AI clients (`Bearer tc_...` API token or session JWT).
       operationId: openMcpSse
       security:
         - bearerAuth: []

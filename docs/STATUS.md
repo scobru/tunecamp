@@ -19,7 +19,7 @@ An honest snapshot of how production-ready each part of TuneCamp is. Updated 202
 | Radio (HLS station) | **New** | Always-on station from playlists + dynamic genre mixes; FFmpeg concat loop. See [radio.md](radio.md). |
 | MCP server | **New / opt-in** | Exposes the catalog to AI clients (search, stats, scan) over SSE, token-gated. See [mcp-setup-guide.md](mcp-setup-guide.md). |
 | AI Library Assistant | **New / opt-in** | Tool-using OpenRouter assistant in Maintenance & My Catalog with preview-and-apply metadata diffs. See [ai-integrations.md](ai-integrations.md). |
-| FID Identity & Library Sync | **Beta / opt-in** | Ed25519 cross-instance SSO, self-service/admin relinking, and encrypted HTTP library sync. See [FID-IDENTITY.md](FID-IDENTITY.md). |
+| Website Library Sync | **Beta / opt-in** | The website player signs in with an instance account and syncs favorites, albums, artists and playlists over `/api/library`. See [api-contracts.md](api-contracts.md#library-sync). |
 | Collab | **New** | Multi-artist collaborative track building on one instance: shared/private projects, append-only version history, stem uploads. Open collaboration (any artist can contribute), versioning only — no realtime. See [COLLAB.md](COLLAB.md). |
 | Admin System panel | **New** | Live CPU/RAM/storage/task metrics for leak hunting. See [monitoring.md](monitoring.md). |
 | Telegram bot | **Beta** | Functional, less test coverage. |

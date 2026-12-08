@@ -75,11 +75,10 @@ describe('default password lockdown', () => {
         expect(res.status).toBe(200);
     });
 
-    test('ignores FID/Zen-only accounts, whose password_hash is an empty string', async () => {
-        await authService.createUser('zenuser', null, null, undefined, 'fake-zen-pub');
-        const row: any = database.db.prepare("SELECT id, token_version, password_hash, zen_auth_mode FROM admin WHERE username = ?").get('zenuser');
+    test('ignores accounts without a password (former FID-only), whose password_hash is an empty string', async () => {
+        await authService.createUser('zenuser', null, null);
+        const row: any = database.db.prepare("SELECT id, token_version, password_hash FROM admin WHERE username = ?").get('zenuser');
         expect(row.password_hash).toBe('');
-        expect(row.zen_auth_mode).toBe('zen');
         // Must resolve false rather than throw on the empty hash, or every
         // request by a FID user turns into a 500.
         await expect(authService.isDefaultPassword('zenuser')).resolves.toBe(false);

@@ -182,7 +182,14 @@ export function createReleaseRouter(container: ServiceContainer): Router {
                             const numericId = parseInt(rawId, 10);
                             if (isNaN(numericId) || seenIds.has(numericId)) continue;
                             const starredRelease = library.getRelease(numericId);
-                            if (starredRelease) {
+                            if (!starredRelease) continue;
+                            // Only expose starred releases the caller is allowed to see
+                            // (public/unlisted, or their own/artist-linked).
+                            if (
+                                starredRelease.visibility !== "private" ||
+                                starredRelease.owner_id === req.userId ||
+                                (req.artistId && starredRelease.artist_id === req.artistId)
+                            ) {
                                 releases.push({ ...starredRelease, is_formal_release: true });
                                 seenIds.add(starredRelease.id);
                             }

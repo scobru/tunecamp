@@ -15,6 +15,7 @@ if (typeof global !== "undefined" && !global.crypto) {
 const SALT_ROUNDS = 10;
 const JWT_EXPIRES_IN = "7d";
 const URL_TOKEN_EXPIRES_IN = "10m";
+const LIBRARY_TOKEN_EXPIRES_IN = "30d";
 
 export interface TokenPayload {
 	isAdmin: boolean;
@@ -25,19 +26,21 @@ export interface TokenPayload {
 	userId: number;
 	tokenVersion: number;
 	isRootAdmin?: boolean;
-	/** "url": a short-lived token meant for a URL query string (see issueUrlToken). */
-	scope?: "url";
+	/**
+	 * "url": a short-lived token meant for a URL query string (see issueUrlToken).
+	 * "library": opens only /api/library, for the website's library sync (see generateLibraryToken).
+	 */
+	scope?: "url" | "library";
 }
 
 export interface AuthService {
 	hashPassword(password: string): Promise<string>;
 	verifyPassword(password: string, hash: string): Promise<boolean>;
 	generateToken(payload: TokenPayload): string;
+	generateLibraryToken(payload: TokenPayload): string;
 	issueUrlToken(sessionToken: string): Promise<string | null>;
 	verifyToken(token: string): Promise<TokenPayload | null>;
 	revokeTokens(userId: number): void;
-	/** True when the account authenticates only through its Zen keypair and has no local password. */
-	isFidOnlyAccount(userId: number): boolean;
 	// ... rest of methods
 
 	// Multi-user management
@@ -74,14 +77,12 @@ export interface AuthService {
 		password: string,
 		artistId?: number | null,
 		role?: UserRole,
-		zenPubKey?: string,
 	): Promise<{ id: number }>;
 	createUser(
 		username: string,
 		password: string,
 		artistId: number | null,
 		storageQuota?: number,
-		pubKey?: string,
 		role?: UserRole,
 	): Promise<{ id: number }>;
 	updateAdmin(
@@ -131,35 +132,8 @@ export interface AuthService {
 				created_at: string;
 				is_root: boolean;
 				can_peer: number;
-				zen_auth_mode: string;
 		  }
 		| undefined;
-	getUserByZenPubKey(zenPubKey: string):
-		| {
-				id: number;
-				username: string;
-				artist_id: number | null;
-				artist_name: string | null;
-				role: UserRole;
-				storage_quota: number;
-				is_active: number;
-				created_at: string;
-				is_root: boolean;
-				can_peer: number;
-		  }
-		| undefined;
-	authenticateByFid(zenPubKey: string): Promise<
-		| {
-				success: boolean;
-				artistId: number | null;
-				isAdmin: boolean;
-				id: number;
-				role: UserRole;
-				isActive: boolean;
-				tokenVersion: number;
-		  }
-		| false
-	>;
 	listAdmins(): {
 		id: number;
 		username: string;
@@ -171,9 +145,6 @@ export interface AuthService {
 		created_at: string;
 		is_root: boolean;
 		can_peer: number;
-		zen_auth_mode: string;
-		fid_relink_pub: string | null;
-		fid_relink_requested_at: string | null;
 	}[];
 	deleteAdmin(id: number): void;
 	deleteUsersBatch(ids: number[]): void;
@@ -208,14 +179,10 @@ export interface AuthService {
 	isFirstRun(): boolean;
 	/** Returns true if the username belongs to the root admin (id=1, first created). */
 	isRootAdmin(username: string): boolean;
-	/** Derives an Ethereum-compatible private key from a ZEN pair. */
-	deriveZenWallet(pair: any, id?: string): Promise<string>;
 
 	// Default password check
 	isDefaultPassword(username: string): Promise<boolean>;
 	init(): Promise<void>;
-	/** Returns the avatar stored in zen_users for this username, or null. */
-	getZenAvatar(username: string): string | null;
 	/** Returns alias and avatar from the admin table. */
 	getUserProfile(username: string): {
 		alias: string | null;
@@ -451,20 +418,6 @@ export function createAuthService(
 	}
 
 	/**
-	 * FID-only accounts (`zen_auth_mode = 'zen'`) authenticate solely through their
-	 * Zen keypair and are stored with an empty `password_hash`. Every path that
-	 * writes `password_hash` must refuse them: granting such an account a local
-	 * password silently converts a portable cryptographic identity into one that
-	 * can be taken over with a password, bypassing the FID auth model entirely.
-	 */
-	const isFidOnlyAccount = (userId: number): boolean =>
-		(
-			db.prepare("SELECT zen_auth_mode FROM admin WHERE id = ?").get(userId) as
-				| { zen_auth_mode: string }
-				| undefined
-		)?.zen_auth_mode === "zen";
-
-	/**
 	 * Whether an account still uses a built-in default password. Consulted on
 	 * every authenticated request by the lockdown guard, so the bcrypt compares
 	 * are memoised; any write to `password_hash` clears the whole map so the
@@ -475,7 +428,6 @@ export function createAuthService(
 	const clearDefaultPasswordCache = () => defaultPasswordCache.clear();
 
 	return {
-		isFidOnlyAccount,
 
 		async init(): Promise<void> {
 			const user = db
@@ -560,6 +512,11 @@ export function createAuthService(
 			return jwt.sign(payload, jwtSecret, { expiresIn: JWT_EXPIRES_IN });
 		},
 
+		/** Library-sync token for the website; revoked with the account's other tokens. */
+		generateLibraryToken(payload: TokenPayload): string {
+			return jwt.sign({ ...payload, scope: "library" }, jwtSecret, { expiresIn: LIBRARY_TOKEN_EXPIRES_IN });
+		},
+
 		/**
 		 * A 10-minute copy of a session for <audio>, <a download> and EventSource,
 		 * which cannot send an Authorization header. URLs land in access logs,
@@ -567,7 +524,7 @@ export function createAuthService(
 		 */
 		async issueUrlToken(sessionToken: string): Promise<string | null> {
 			const payload = await this.verifyToken(sessionToken);
-			if (!payload || payload.scope === "url") return null;
+			if (!payload || payload.scope) return null;
 			const { scope: _scope, ...claims } = payload;
 			return jwt.sign({ ...claims, scope: "url" }, jwtSecret, { expiresIn: URL_TOKEN_EXPIRES_IN });
 		},
@@ -670,16 +627,13 @@ export function createAuthService(
 					role: UserRole;
 					isActive: boolean;
 					tokenVersion: number;
-					zenPub: string | null;
-					zenPriv: string | null;
-					zenAuthMode: string;
 			  }
 			| false
 		> {
 			console.log(`[AUTH] Attempting login for user: '${username}'`);
 			let user = db
 				.prepare(
-					"SELECT id, username, password_hash, artist_id, artist_unlinked, role, is_active, token_version, zen_pub, zen_priv, zen_auth_mode FROM admin WHERE username = ?",
+					"SELECT id, username, password_hash, artist_id, artist_unlinked, role, is_active, token_version FROM admin WHERE username = ?",
 				)
 				.get(username) as
 				| {
@@ -691,9 +645,6 @@ export function createAuthService(
 						role: UserRole;
 						is_active: number;
 						token_version: number;
-						zen_pub: string | null;
-						zen_priv: string | null;
-						zen_auth_mode: string | null;
 				  }
 				| undefined;
 
@@ -701,7 +652,7 @@ export function createAuthService(
 				// Try case-insensitive fallback
 				user = db
 					.prepare(
-						"SELECT id, username, password_hash, artist_id, artist_unlinked, role, is_active, token_version, zen_pub, zen_priv, zen_auth_mode FROM admin WHERE username = ? COLLATE NOCASE",
+						"SELECT id, username, password_hash, artist_id, artist_unlinked, role, is_active, token_version FROM admin WHERE username = ? COLLATE NOCASE",
 					)
 					.get(username) as any;
 				if (user)
@@ -820,9 +771,6 @@ export function createAuthService(
 				role: userRole,
 				isActive: user.is_active === 1,
 				tokenVersion: user.token_version,
-				zenPub: user.zen_pub,
-				zenPriv: user.zen_priv,
-				zenAuthMode: user.zen_auth_mode || "local",
 			};
 		},
 
@@ -923,62 +871,18 @@ export function createAuthService(
 			});
 		},
 
-		async authenticateByFid(zenPubKey: string): Promise<
-			| {
-					success: boolean;
-					artistId: number | null;
-					isAdmin: boolean;
-					id: number;
-					role: UserRole;
-					isActive: boolean;
-					tokenVersion: number;
-			  }
-			| false
-		> {
-			const user = db
-				.prepare(`
-                SELECT a.id, a.username, a.artist_id, a.role, a.is_active, a.token_version, a.can_peer, ar.name as artist_name
-                FROM admin a
-                LEFT JOIN artists ar ON a.artist_id = ar.id
-                WHERE a.zen_pub = ?
-            `)
-				.get(zenPubKey) as any;
-
-			if (!user) {
-				return false;
-			}
-
-			if (!user.is_active) {
-				return false;
-			}
-			const userRole = user.role || "admin";
-
-			return {
-				success: true,
-				id: user.id,
-				isAdmin: VisibilityGuardian.isAdminRole(userRole),
-				artistId: user.artist_id,
-				role: userRole,
-				isActive: user.is_active === 1,
-				tokenVersion: user.token_version,
-			};
-		},
-
 		async createAdmin(
 			username: string,
 			password: string | null,
 			artistId: number | null = null,
 			role: UserRole = UserRole.ADMIN,
-			zenPubKey?: string,
 		): Promise<{ id: number }> {
-			const mode =
-				!password && zenPubKey ? "zen" : zenPubKey ? "hybrid" : "local";
 			const hash = password ? await this.hashPassword(password) : "";
 			const result = db
 				.prepare(
-					"INSERT INTO admin (username, password_hash, artist_id, role, storage_quota, zen_pub, zen_auth_mode, is_active) VALUES (?, ?, ?, ?, 0, ?, ?, 1)",
+					"INSERT INTO admin (username, password_hash, artist_id, role, storage_quota, is_active) VALUES (?, ?, ?, ?, 0, 1)",
 				)
-				.run(username, hash, artistId, role, zenPubKey || null, mode);
+				.run(username, hash, artistId, role);
 			return { id: Number(result.lastInsertRowid) };
 		},
 
@@ -987,24 +891,14 @@ export function createAuthService(
 			password: string | null,
 			artistId: number | null,
 			storageQuota: number = 1024 * 1024 * 1024,
-			pubKey?: string,
 			role: UserRole = UserRole.NORMAL_USER,
 		): Promise<{ id: number }> {
-			const mode = !password && pubKey ? "zen" : pubKey ? "hybrid" : "local";
 			const hash = password ? await this.hashPassword(password) : "";
 			const result = db
 				.prepare(
-					"INSERT INTO admin (username, password_hash, artist_id, role, storage_quota, storage_used, zen_pub, zen_auth_mode, is_active) VALUES (?, ?, ?, ?, ?, 0, ?, ?, 1)",
+					"INSERT INTO admin (username, password_hash, artist_id, role, storage_quota, storage_used, is_active) VALUES (?, ?, ?, ?, ?, 0, 1)",
 				)
-				.run(
-					username,
-					hash,
-					artistId,
-					role,
-					storageQuota,
-					pubKey || null,
-					mode,
-				);
+				.run(username, hash, artistId, role, storageQuota);
 			return { id: Number(result.lastInsertRowid) };
 		},
 
@@ -1162,12 +1056,11 @@ export function createAuthService(
 					created_at: string;
 					is_root: boolean;
 					can_peer: number;
-					zen_auth_mode: string;
 			  }
 			| undefined {
 			const row = db
 				.prepare(`
-                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, a.can_peer, ar.name as artist_name, a.zen_auth_mode
+                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, a.can_peer, ar.name as artist_name
                 FROM admin a
                 LEFT JOIN artists ar ON a.artist_id = ar.id
                 WHERE a.username = ? COLLATE NOCASE OR a.alias = ? COLLATE NOCASE
@@ -1182,53 +1075,7 @@ export function createAuthService(
 				...row,
 				role: row.role || "admin",
 				is_root: row.id === 1,
-				zen_auth_mode: row.zen_auth_mode || "local",
 			};
-		},
-
-		getUserByZenPubKey(zenPubKey: string):
-			| {
-					id: number;
-					username: string;
-					artist_id: number | null;
-					artist_name: string | null;
-					role: UserRole;
-					storage_quota: number;
-					is_active: number;
-					created_at: string;
-					is_root: boolean;
-					can_peer: number;
-			  }
-			| undefined {
-			const row = db
-				.prepare(`
-                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, a.can_peer, ar.name as artist_name
-                FROM admin a
-                LEFT JOIN artists ar ON a.artist_id = ar.id
-                WHERE a.zen_pub = ?
-            `)
-				.get(zenPubKey) as any;
-
-			if (!row) {
-				return undefined;
-			}
-
-			return {
-				...row,
-				role: row.role || "admin",
-				is_root: row.id === 1,
-			};
-		},
-
-		getZenAvatar(username: string): string | null {
-			const row = db
-				.prepare(`
-                SELECT gu.avatar FROM admin a
-                JOIN zen_users gu ON a.zen_pub = gu.pub
-                WHERE a.username = ? COLLATE NOCASE OR a.alias = ? COLLATE NOCASE
-            `)
-				.get(username, username) as { avatar: string | null } | undefined;
-			return row?.avatar ?? null;
 		},
 
 		getUserProfile(username: string): {
@@ -1305,13 +1152,10 @@ export function createAuthService(
 			created_at: string;
 			is_root: boolean;
 			can_peer: number;
-			zen_auth_mode: string;
-			fid_relink_pub: string | null;
-			fid_relink_requested_at: string | null;
 		}[] {
 			const rows = db
 				.prepare(`
-                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, a.artist_requested_at, a.can_peer, ar.name as artist_name, a.zen_auth_mode, a.fid_relink_pub, a.fid_relink_requested_at
+                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, a.artist_requested_at, a.can_peer, ar.name as artist_name
                 FROM admin a
                 LEFT JOIN artists ar ON a.artist_id = ar.id
                 ORDER BY a.username
@@ -1322,7 +1166,6 @@ export function createAuthService(
 				...r,
 				role: r.role || "admin",
 				is_root: r.id === 1,
-				zen_auth_mode: r.zen_auth_mode || "local",
 			}));
 		},
 
@@ -1406,14 +1249,6 @@ export function createAuthService(
 		},
 
 		async changePassword(username: string, newPassword: string): Promise<void> {
-			const user = db
-				.prepare(
-					"SELECT zen_auth_mode FROM admin WHERE username = ? COLLATE NOCASE",
-				)
-				.get(username) as { zen_auth_mode: string } | undefined;
-			if (user?.zen_auth_mode === "zen") {
-				throw new Error("Cannot reset password for ZEN-only account");
-			}
 			const hash = await this.hashPassword(newPassword);
 			db.prepare(
 				"UPDATE admin SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE username = ? COLLATE NOCASE",
@@ -1436,7 +1271,7 @@ export function createAuthService(
 		): { token: string; username: string } | null {
 			const user = db
 				.prepare(
-					"SELECT id, username FROM admin WHERE email = ? COLLATE NOCASE AND is_active = 1 AND zen_auth_mode != 'zen'",
+					"SELECT id, username FROM admin WHERE email = ? COLLATE NOCASE AND is_active = 1",
 				)
 				.get(email) as { id: number; username: string } | undefined;
 			if (!user) return null;
@@ -1466,9 +1301,6 @@ export function createAuthService(
 				)
 				.get(tokenHash) as { id: number; admin_id: number } | undefined;
 			if (!row) return false;
-			// Same generic failure as an invalid token: never reveal that the
-			// account exists but is FID-only.
-			if (isFidOnlyAccount(row.admin_id)) return false;
 
 			const hash = await this.hashPassword(newPassword);
 			db.prepare(
@@ -1495,11 +1327,6 @@ export function createAuthService(
 			// To keep it simple, we assume the caller passes the encrypted hint directly.
 			// But for backward compatibility with existing non-ZK clients, if the payload isn't ZK formatted,
 			// the auth route should handle hashing. We'll just store what we're given.
-			// Security questions exist only to recover a password, so a FID-only
-			// account must not be able to arm that recovery path at all.
-			if (isFidOnlyAccount(userId)) {
-				throw new Error("Cannot set security questions for a FID-only account");
-			}
 			db.prepare(
 				"UPDATE admin SET security_q1 = ?, security_a1_hash = ?, security_q2 = ?, security_a2_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
 			).run(q1, encryptedPayload1, q2, encryptedPayload2, userId);
@@ -1551,9 +1378,6 @@ export function createAuthService(
 				| undefined;
 			if (!user || !user.security_a1_hash || !user.security_a2_hash)
 				return false;
-			// Same generic failure as wrong answers: never reveal that the account
-			// exists but is FID-only.
-			if (isFidOnlyAccount(user.id)) return false;
 
 			const v1 = await this.verifyPassword(
 				a1.trim().toLowerCase(),
@@ -1588,15 +1412,6 @@ export function createAuthService(
 			return row?.id === 1;
 		},
 
-		async deriveZenWallet(pair: any, id?: string): Promise<string> {
-			if (!pair || !pair.priv) {
-				throw new Error("Valid ZEN pair with 'priv' key is required.");
-			}
-			// Logic ported from gun/lib/wallet.js but adapted for ZEN
-			const text = String(pair.priv) + (id || "");
-			const hashHex = crypto.createHash("sha256").update(text).digest("hex");
-			return "0x" + hashHex;
-		},
 	};
 }
 
