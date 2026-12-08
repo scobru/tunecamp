@@ -209,6 +209,29 @@ describe('Artists Routes', () => {
         });
     });
 
+    describe('POST /api/artists/:id/star (listener)', () => {
+        const star = () => {
+            const listener = express();
+            listener.use((req: any, _res, next) => { req.username = 'listener'; req.context = { role: 'user' }; next(); });
+            listener.use('/api/artists', createArtistsRoutes({ library: mockDatabase, social: mockDatabase } as any));
+            return request(listener).post('/api/artists/4/star');
+        };
+
+        beforeEach(() => {
+            mockDatabase.starItem = jest.fn();
+            mockDatabase.getArtist.mockReturnValue({ id: 4, visibility: 'private' });
+        });
+
+        test('allows an artist listed only because of public tracks', async () => {
+            mockDatabase.getTracksByArtist.mockReturnValue([{ id: 301 }]);
+            expect((await star()).status).toBe(200);
+        });
+
+        test('denies an artist with no public content', async () => {
+            expect((await star()).status).toBe(403);
+        });
+    });
+
     describe('PUT /api/artists/:id', () => {
         test('allows admin to update artist', async () => {
             const artist = { id: 1, name: 'Artist 1', slug: 'artist-1' };
