@@ -51,7 +51,6 @@ describe("AuthModal", () => {
 			checkAuth: vi.fn(),
 			clearError: vi.fn(),
 			loginAdmin: vi.fn(),
-			loginWithPair: vi.fn(),
 			checkAdminAuth: vi.fn(),
 			logoutAdmin: vi.fn(),
 			init: vi.fn(),
@@ -64,7 +63,7 @@ describe("AuthModal", () => {
 	it("renders login form by default", () => {
 		renderModal();
 		expect(screen.getByLabelText("Password")).toBeInTheDocument();
-		expect(screen.getByText("Sign in with FID")).toBeInTheDocument();
+		expect(screen.queryByText("Sign in with FID")).not.toBeInTheDocument();
 	});
 
 	it("switches to register mode", async () => {
@@ -195,10 +194,4 @@ describe("AuthModal", () => {
 		expect(closeBtn).toBeInTheDocument();
 	});
 
-	it("shows FID login button in login mode", () => {
-		renderModal();
-		const fidButton = screen.getByText("Sign in with FID");
-		expect(fidButton).toBeInTheDocument();
-		expect(fidButton).not.toBeDisabled();
-	});
 });

@@ -80,7 +80,6 @@ const Profile = () => {
 			setActiveTab("settings");
 		}
 	}, [hasArtistProfile, activeTab]);
-	const [isOpeningFidLink, setIsOpeningFidLink] = useState(false);
 	const [alias, setAlias] = useState(user?.alias || "");
 	const [avatar, setAvatar] = useState<string | null>(user?.avatar || null);
 	const [email, setEmail] = useState(user?.email || "");
@@ -549,29 +548,10 @@ const Profile = () => {
 								</div>
 							</div>
 
-							{/* Security: password recovery. FID-only accounts have no local
-							    password, so both cards are dead ends for them — the server
-							    refuses every write to password_hash on such an account. */}
-							{user?.zenAuthMode === "zen" ? (
-								<div className="card bg-base-200 border border-base-content/10 p-6 space-y-2">
-									<h3 className="text-xl font-bold flex items-center gap-2">
-										<Key size={20} className="text-warning" /> Password
-									</h3>
-									<p className="text-sm opacity-60">
-										This account signs in with its FID identity, not a password.
-										Your keypair is derived from your passphrase and never leaves
-										your browser, so there is nothing to change or recover here.
-									</p>
-								</div>
-							) : (
-								<>
-									<ChangePasswordCard />
-									<SecurityQuestionsCard />
-								</>
-							)}
+							<ChangePasswordCard />
+							<SecurityQuestionsCard />
 
-							{/* Subsonic apps can't use the account password (FID accounts
-							    don't have one at all), so every account gets this. */}
+							{/* Subsonic apps can't use the account password, so every account gets this. */}
 							<SubsonicPasswordCard />
 
 							{/* Public profile opt-in (off by default for privacy) */}
@@ -896,68 +876,6 @@ const Profile = () => {
 								)}
 							</div>
 						)}
-
-						<div className="bg-surface-elevated/80 border border-surface-border rounded-xl p-6 backdrop-blur-md">
-							<div className="flex items-center gap-3 mb-4">
-								<div className="p-2.5 bg-primary/10 rounded-lg text-primary">
-									<Globe className="w-5 h-5" />
-								</div>
-								<div>
-									<h3 className="font-semibold text-text-primary text-base">
-										Identità Globale Decentralizzata (FID)
-									</h3>
-									<p className="text-text-muted text-xs">
-										Gestisci il collegamento della tua identità FID e le istanze
-										federate su <code>tunecamp.org</code>.
-									</p>
-								</div>
-							</div>
-							<div className="flex flex-wrap gap-2">
-								<button
-									type="button"
-									disabled={isOpeningFidLink}
-									onClick={async () => {
-										// The portal is another origin and must not get the session, so it
-										// gets a one-time code (in the fragment, which is never sent to a
-										// server) that lets it bind the key it signs with to THIS account.
-										setIsOpeningFidLink(true);
-										try {
-											const { code } = await API.createFidLinkCode();
-											window.open(
-												`https://tunecamp.org/profile.html#linkCode=${encodeURIComponent(code)}&instance=${encodeURIComponent(window.location.host)}`,
-												"_blank",
-												"noreferrer",
-											);
-										} catch (e: any) {
-											notify.error(e, "Impossibile avviare il collegamento FID");
-										} finally {
-											setIsOpeningFidLink(false);
-										}
-									}}
-									className="inline-flex items-center gap-2 px-4 py-2.5 bg-primary hover:bg-primary-hover text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-60"
-								>
-									Collega la mia identità FID a questo account
-								</button>
-								<button
-									type="button"
-									onClick={() =>
-										window.open(
-											"https://tunecamp.org/profile.html",
-											"_blank",
-											"noreferrer",
-										)
-									}
-									className="inline-flex items-center gap-2 px-4 py-2.5 bg-surface-hover text-text-primary rounded-lg text-sm font-medium transition-colors"
-								>
-									Apri Gestione Identità
-								</button>
-							</div>
-							<p className="text-text-muted text-xs mt-3">
-								Hai rifatto l'identità FID dopo l'aggiornamento a FID 5.0 e non
-								riesci più ad accedere con l'SSO? Da qui, mentre sei connesso,
-								puoi collegare la nuova chiave a questo account.
-							</p>
-						</div>
 
 						{/* API Tokens Panel */}
 						{isCuratorOrAbove && (

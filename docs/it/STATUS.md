@@ -19,7 +19,7 @@ Un quadro sincero di quanto ciascuna parte di TuneCamp sia pronta per la produzi
 | Radio (stazione HLS) | **Nuovo** | Stazione sempre attiva da playlist + mix dinamici per genere; loop di concatenazione FFmpeg. Vedi [radio.md](./radio.md). |
 | Server MCP | **Nuovo / opzionale** | Espone il catalogo ai client IA (ricerca, statistiche, scansione) tramite SSE, protetto da token. Vedi [mcp-setup-guide.md](./mcp-setup-guide.md). |
 | AI Library Assistant | **Nuovo / opzionale** | Assistente OpenRouter con tool calling in Maintenance e My Catalog con diff anteprima-e-applica. Vedi [ai-integrations.md](./ai-integrations.md). |
-| Identità FID & Library Sync | **Beta / opzionale** | SSO cross-istanza Ed25519, ricollegamento self-service/admin e sincronizzazione libreria cifrata su HTTP. Vedi [FID-IDENTITY.md](./FID-IDENTITY.md). |
+| Sync libreria del sito | **Beta / opzionale** | Il player del sito fa login con un account dell'istanza e sincronizza preferiti, album, artisti e playlist via `/api/library`. Vedi [api-contracts.md](./api-contracts.md#library-sync). |
 | Collab | **Nuovo** | Costruzione collaborativa di brani multi-artista su una istanza: progetti condivisi/privati, cronologia versioni append-only, upload stem. Collaborazione aperta (ogni artista può contribuire), solo versioning — nessun realtime. Vedi [COLLAB.md](./COLLAB.md). |
 | Pannello di sistema amministratore | **Nuovo** | Metriche in tempo reale di CPU/RAM/archiviazione/attività per il rilevamento di leak. Vedi [monitoring.md](./monitoring.md). |
 | Bot Telegram | **Beta** | Funzionale, copertura dei test più limitata. |

@@ -24,11 +24,11 @@
 - `sync-tags` (rewrites ID3 tags from DB) is kept as a manual on-demand action only.
 - Dedup by `file_path` via `mergeTracks` is fine; filesystem reorganization is not.
 
-### Zen removal and FID identity
+### Zen and FID removal
 - **ZEN DB / ZEN has been fully removed** (PR #370, 2026-06-15). Do not re-import `zen`, `zendb.service`, `zen.worker`, or `gun`.
 - Instance discovery now uses **federated HTTP** (NodeInfo `/.well-known/nodeinfo`, `/peers` endpoint, gossip crawler).
-- **FID SSO** (`/api/auth/zen/*`) stays active for decentralized identity passports and cross-instance linking. Since `fid` 5.0.0 identities are plain **Ed25519** keys (WebCrypto in the browser, `node:crypto` on the server); the route names and the `zen_pub` / `zenPubKey` fields keep their old names for wire compatibility.
-- **Library sync is plain HTTP with a per-instance account.** The website player signs in with username + password on the listener's instance (`POST /api/library/login`) and gets a token with `scope: "library"`, valid only on `/api/library/*` (the session middleware refuses it), for 30 days, revoked with the account's other tokens. Records are stored unencrypted under `u:<userId>` in `library_sync`: the password reaches the instance at sign-in, so client-side encryption would hide nothing from its operator. Storage is capped per account. The older FID-signed `/api/auth/zen/library/:pub` routes remain until FID is removed.
+- **FID has been removed** (2026-12). Sign-in is username + password per instance; there is no cross-instance identity or SSO. Accounts FID created have no password: an administrator sets one (Admin → Users) or the owner uses the email reset. The `zen_*` / `fid_*` columns and tables remain only so old databases still open.
+- **Library sync is plain HTTP with a per-instance account.** The website player signs in with username + password on the listener's instance (`POST /api/library/login`) and gets a token with `scope: "library"`, valid only on `/api/library/*` (the session middleware refuses it), for 30 days, revoked with the account's other tokens. Records are stored unencrypted under `u:<userId>` in `library_sync`: the password reaches the instance at sign-in, so client-side encryption would hide nothing from its operator. Storage is capped per account.
 
 ### Federation & Auth
 - Auth is **username + password + JWT, per-instance**. No cross-instance SSO, no portable cryptographic identity.

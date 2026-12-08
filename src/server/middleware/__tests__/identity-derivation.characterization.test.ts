@@ -17,8 +17,6 @@ import { UserRole } from '../../common/visibility.js';
  *            re-read the account row and prefer the DB's role over the token's
  *   Group B  requireManager, requireRootAdmin
  *            never touch the DB; trust role/isActive/artistId from the token
- *   Group C  requireFidAuth
- *            no JWT at all; derives from a zen_pub lookup
  *
  * Tests tagged INTENDED TO CHANGE pin behaviour we have decided to replace.
  * They are expected to be inverted in the commit that extracts the module.
@@ -68,7 +66,6 @@ function makeAuthService(
         verifyToken: jest.fn(async (t: string) => (t === 'valid-token' ? payload : null)),
         getUserByUsername: jest.fn(() => undefined),
         getAdminById: jest.fn(() => undefined),
-        getUserByZenPubKey: jest.fn(() => undefined),
         isRootAdmin: jest.fn(() => false),
         ...over,
     } as unknown as AuthService;
@@ -269,36 +266,5 @@ describe('identity derivation — refusal codes', () => {
             await mw[guard](makeReq(''), res, jest.fn() as unknown as NextFunction);
             expect(res.statusCode).toBe(403);
         }
-    });
-});
-
-describe('identity derivation — the FID adapter', () => {
-    const fidUser = { id: 7, username: 'fid-user', role: UserRole.ADMIN, artist_id: null, is_active: 1 };
-
-    test('derives an identity from a zen_pub lookup and records the key', async () => {
-        const auth = makeAuthService({ getUserByZenPubKey: jest.fn(() => fidUser) as any });
-        const mw = createAuthMiddleware(auth);
-        const req = makeReq('FID zen-pub-key-abc');
-        const next = jest.fn();
-        await mw.requireFidAuth(req, makeRes(), next as unknown as NextFunction);
-
-        expect(next).toHaveBeenCalled();
-        expect(req.username).toBe('fid-user');
-        expect(req.userId).toBe(7);
-        expect(req.zenPubKey).toBe('zen-pub-key-abc');
-        expect(req.isAdmin).toBe(true);
-    });
-
-    test('refuses an inactive FID account with 403', async () => {
-        const auth = makeAuthService({
-            getUserByZenPubKey: jest.fn(() => ({ ...fidUser, is_active: 0 })) as any,
-        });
-        const mw = createAuthMiddleware(auth);
-        const res = makeRes();
-        const next = jest.fn();
-        await mw.requireFidAuth(makeReq('FID k'), res, next as unknown as NextFunction);
-
-        expect(next).not.toHaveBeenCalled();
-        expect(res.statusCode).toBe(403);
     });
 });

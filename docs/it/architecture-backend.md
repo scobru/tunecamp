@@ -64,9 +64,8 @@ TuneCamp utilizza **SQLite** come motore di database relazionale per la gestione
 
 - **`admin`**: Tabella contenente tutti gli account locali (tutti i ruoli, non solo l'amministratore: il nome ha ragioni storiche). Include `role`, `password_hash`, `artist_id`, quote di archiviazione.
 - **`password_reset_tokens`**: Token crittografici a scadenza per il reset password via Brevo.
-- **`library_sync`**: Record opachi per identità (`pub`, `bucket`, `id`, `d`, `at`, `del`) alla base della sync della libreria tra dispositivi del player del sito. I bucket privati (`favorites`, `albums`, `artists`, `playlists`) contengono testo cifrato; `shared` contiene le playlist pubbliche in chiaro. Vedi [FID-IDENTITY.md](./FID-IDENTITY.md).
-- **`zen_users`**: Cache del profilo identità FID (chiave pubblica, alias, avatar), sincronizzata con `admin.zen_pub` per il login SSO cross-istanza.
-- **`fid_registry`**: Registro passaporti e verifiche crittografiche dell'identità federata.
+- **`library_sync`**: Record per account (`pub` = `u:<userId>`, `bucket`, `id`, `d`, `at`, `del`) alla base della sync della libreria del player del sito (`/api/library`). `shared` contiene le playlist pubblicate. Vedi [api-contracts.md](./api-contracts.md#library-sync).
+- **`zen_users`**, **`fid_registry`**: tabelle legacy dell'identità FID rimossa; restano perché i database esistenti si aprano, non usate per l'autenticazione.
 - **`followers`** / **`following`**: Relazioni di tipo "follow" tra utenti locali e attori remoti ActivityPub.
 - **`posts`** / **`ap_notes`**: Messaggi e attività nel Fediverso.
 - **`board_messages`**: Messaggi della bacheca / bulletin board pubblica della community.

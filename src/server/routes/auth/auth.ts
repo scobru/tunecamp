@@ -4,9 +4,8 @@ import { validatePassword, validateEmail } from "../../common/validators.js";
 import { UserRole } from "../../common/visibility.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 import { sendBrevoEmail } from "../../utils/mailer.js";
-import { FidChallengeManager } from "fid";
 
-const authChallengeManager = new FidChallengeManager(10, 5);
+
 
 import type { ServiceContainer } from "../../core/container.js";
 
@@ -22,38 +21,15 @@ export function createAuthRoutes(container: ServiceContainer): Router {
 	router.use(json({ limit: "10mb" }));
 
 	/**
-	 * GET /api/auth/challenge
-	 * Generates a cryptographic challenge for Zero-Knowledge login
-	 */
-	router.get(
-		"/challenge",
-		rateLimit({ windowMs: 15 * 60 * 1000, max: 30 }),
-		(req, res) => {
-			const username = req.query.username as string;
-			if (!username) {
-				return res.status(400).json({ error: "username required" });
-			}
-
-			const challenge = authChallengeManager.createChallenge(
-				username,
-				req.hostname || (config as any).host || "localhost",
-			);
-
-			return res.json({ success: true, challenge });
-		},
-	);
-
-	/**
 	 * POST /api/auth/login
-	 * Login with admin password or ZK signature, returns JWT token
+	 * Login with username and password, returns JWT token
 	 */
 	router.post(
 		"/login",
 		rateLimit({ windowMs: 15 * 60 * 1000, max: 20 }),
 		async (req, res) => {
 			try {
-				const { username, password, zenPubKey, challenge, signature } =
-					req.body;
+				const { username, password } = req.body;
 
 				// Check if first run
 				if (authService.isFirstRun()) {
@@ -65,56 +41,11 @@ export function createAuthRoutes(container: ServiceContainer): Router {
 
 				// Default to 'admin' if no username provided (legacy/default support)
 				const userToAuth = username || "admin";
-				let result: any;
 
-				if (zenPubKey && challenge && signature) {
-					// Zero-Knowledge Authentication Flow
-
-					// Verify the signature against the nonce
-					const isValid = await authChallengeManager.consumeChallenge(
-						userToAuth,
-						challenge.nonce,
-						signature,
-						zenPubKey,
-					);
-
-					if (!isValid) {
-						return res
-							.status(401)
-							.json({ error: "Invalid ZK signature or expired challenge" });
-					}
-
-					// Check if user exists and zenPubKey matches
-					result = await authService.authenticateByFid(zenPubKey);
-
-					if (result && result.success) {
-						const dbUser = authService.getUserByZenPubKey(zenPubKey);
-						if (
-							!dbUser ||
-							dbUser.username.toLowerCase() !== userToAuth.toLowerCase()
-						) {
-							result = false;
-						} else {
-							const fullUser = authService.getUserByUsername(userToAuth) as any;
-							if (fullUser) {
-								result.zenPub = zenPubKey;
-								result.zenAuthMode = fullUser.zen_auth_mode;
-							}
-						}
-					}
-				} else if (password) {
-					// Legacy Password Flow
-					result = await authService.authenticateUser(userToAuth, password);
-					if (result && result.success) {
-						const dbUser = authService.getUserByUsername(userToAuth) as any;
-						result.zenAuthMode = dbUser?.zen_auth_mode || "local";
-						result.zenPub = dbUser?.zen_pub || null;
-					}
-				} else {
-					return res
-						.status(400)
-						.json({ error: "Password or ZK signature required" });
+				if (!password) {
+					return res.status(400).json({ error: "Password required" });
 				}
+				const result = await authService.authenticateUser(userToAuth, password);
 
 				if (!result || !result.success) {
 					return res.status(401).json({ error: "Invalid credentials" });
@@ -145,8 +76,6 @@ export function createAuthRoutes(container: ServiceContainer): Router {
 					role: result.role || UserRole.NORMAL_USER,
 					mustChangePassword: await authService.isDefaultPassword(userToAuth),
 					isActive: result.isActive,
-					zenPub: result.zenPub,
-					zenAuthMode: result.zenAuthMode,
 				});
 			} catch (error) {
 				console.error("Login error:", error);
@@ -170,29 +99,23 @@ export function createAuthRoutes(container: ServiceContainer): Router {
 						.json({ error: "Admin account already set up" });
 				}
 
-				const { username, password, zenPubKey } = req.body;
+				const { username, password } = req.body;
 
-				if (!password && !zenPubKey) {
-					return res
-						.status(400)
-						.json({ error: "Password or zenPubKey required" });
+				if (!password) {
+					return res.status(400).json({ error: "Password required" });
 				}
-
-				if (password) {
-					const passwordValidation = validatePassword(password);
-					if (!passwordValidation.valid) {
-						return res.status(400).json({ error: passwordValidation.error });
-					}
+				const passwordValidation = validatePassword(password);
+				if (!passwordValidation.valid) {
+					return res.status(400).json({ error: passwordValidation.error });
 				}
 
 				const userToCreate = username || "admin";
 
 				const result = await authService.createAdmin(
 					userToCreate,
-					password || null,
+					password,
 					null,
 					UserRole.ROOT_ADMIN,
-					zenPubKey,
 				);
 				// New root admin has no artist link
 				const token = authService.generateToken({
@@ -261,16 +184,6 @@ export function createAuthRoutes(container: ServiceContainer): Router {
 
 				if (!username) {
 					return res.status(401).json({ error: "User context not found" });
-				}
-
-				// FID-only accounts have no local password, so authenticateUser below
-				// would reject them with a misleading "current password is incorrect".
-				// Checked by id, not username: the token's username may be an alias.
-				if (req.userId && authService.isFidOnlyAccount(req.userId)) {
-					return res.status(400).json({
-						error:
-							"This account signs in with its FID identity and has no password to change.",
-					});
 				}
 
 				if (!currentPassword || !newPassword) {
@@ -586,16 +499,13 @@ export function createAuthRoutes(container: ServiceContainer): Router {
 			role: dbUser ? dbUser.role : req.role || null,
 			isActive: dbUser ? dbUser.is_active === 1 : req.isActive !== false,
 			alias: profile?.alias || null,
-			avatar:
-				profile?.avatar ||
-				(username ? authService.getZenAvatar(username) : null),
+			avatar: profile?.avatar || null,
 			email: profile?.email || null,
 			firstRun: authService.isFirstRun(),
 			mustChangePassword: username
 				? await authService.isDefaultPassword(username)
 				: false,
 			brevoConfigured,
-			zenAuthMode: dbUser?.zen_auth_mode || null,
 		});
 	});
 

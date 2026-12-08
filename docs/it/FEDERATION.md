@@ -6,7 +6,7 @@ TuneCamp sfrutta principalmente due tecnologie per abilitare un ecosistema music
 
 TuneCamp individua le altre istanze tramite un meccanismo di **gossip su HTTP** — non esiste un relay centrale né un registro condiviso. Ciascuna istanza effettua una scansione a partire da un gruppo di istanze seed (i siti TuneCamp seguiti tramite ActivityPub più quelli elencati in `TUNECAMP_FEDERATION_SEEDS`), verifica che ogni peer corrisponda a un'istanza TuneCamp attiva leggendo il suo NodeInfo e ne memorizza i dati nel database SQLite locale (`federated_instances`). Implementato in `src/server/modules/network/federated-discovery.service.ts`.
 
-> **Note storiche**: le versioni precedenti utilizzavano il grafo decentralizzato **Zen** per le comunicazioni tra istanze, e ancora prima per l'identità utente (coppie di chiavi SEA), autenticazione Zen-first, derivazione dei wallet e roaming tra istanze. **Zen è stato rimosso del tutto** (PR #369/#370/#372): l'autenticazione avviene tramite nome utente/password (JWT), la scoperta si basa sul gossip HTTP sopra descritto e lo scambio dei cataloghi avviene direttamente tramite chiamate HTTP. La dipendenza `zen` e tutte le variabili d'ambiente `TUNECAMP_ZEN_*` sono state eliminate. Le identità FID sono ora semplici chiavi Ed25519 (`fid` 5.0.0), ancora riportate nei campi `zen_pub` / `zenPubKey`.
+> **Note storiche**: le versioni precedenti utilizzavano il grafo decentralizzato **Zen** per le comunicazioni tra istanze, e ancora prima per l'identità utente (coppie di chiavi SEA), autenticazione Zen-first, derivazione dei wallet e roaming tra istanze. **Zen è stato rimosso del tutto** (PR #369/#370/#372): l'autenticazione avviene tramite nome utente/password (JWT), la scoperta si basa sul gossip HTTP sopra descritto e lo scambio dei cataloghi avviene direttamente tramite chiamate HTTP. La dipendenza `zen` e tutte le variabili d'ambiente `TUNECAMP_ZEN_*` sono state eliminate. Anche l'identità FID tra istanze è stata rimossa (2026-12).
 
 ### Aspetti Chiave
 
@@ -73,7 +73,7 @@ ActivityPub consente a TuneCamp di comunicare con altre piattaforme quali Mastod
 
 ### Dettagli di Implementazione
 
-- **Chiavi**: Coppie di chiavi RSA a 4096 bit vengono generate automaticamente per ogni artista. Anche gli account ascoltatore ricevono la propria coppia di chiavi, scritta alla registrazione, al login con password o FID (`ensureUserKeys`) oppure — nel caso dell'SSO FID — derivata in modo deterministico dall'`apSeed` (vedi `FID-IDENTITY.md`).
+- **Chiavi**: Coppie di chiavi RSA a 4096 bit vengono generate automaticamente per ogni artista. Anche gli account ascoltatore ricevono la propria coppia di chiavi, scritta alla registrazione, o al login (`ensureUserKeys`).
 - **L'attore esiste solo quando esistono le sue chiavi**: il dispatcher restituisce `null` per un account senza `ap_public_key`, quindi sia `/users/{handle}` sia il suo record WebFinger rispondono 404. Per questo la webapp interroga il server invece di indovinare l'handle: `GET /api/users/me/fediverse` restituisce `{ hasActor, handle, actorUri }` e la pagina Profilo nasconde il pannello Fediverse Identity quando `hasActor` è `false`.
 - **Allegati**: Gli annunci trasmessi includono allegati di tipo "Audio" (link diretti allo streaming) e "Image" (copertina).
 - **URL Pubblico**: La federazione richiede la corretta configurazione di `TUNECAMP_PUBLIC_URL` con protocollo `https`.

@@ -1,22 +1,11 @@
-import { Router, json, text } from "express";
-import crypto from "node:crypto";
-import { verifySignature } from "fid";
+import { Router, json } from "express";
 import type { ServiceContainer } from "../../core/container.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
+import { createInstanceSnapshotHandler } from "./instance-snapshot.js";
 
 /**
- * Cross-device sync of a listener's library (favorites, albums, artists, playlists) and the
- * public "shared" playlists of the TuneCamp website player.
- *
- * The server stores opaque records and never interprets them: the private buckets
- * arrive already encrypted in the browser, so all this instance can see is how many
- * records an identity has and when they changed. `shared` is the deliberate exception,
- * a playlist its owner chose to publish, stored in the clear so a link opens for anyone.
- *
- * Auth is a signature, not a session (the caller is the website, another origin):
- * `X-Fid-Auth: <ts>.<sig>`, where `sig` is the identity key's signature over
- * `fid-library:<METHOD>:<path>:<ts>:<sha256 of the body>`. The key must belong to an
- * active account on this instance, so the instance is never free storage for strangers.
+ * Cross-device sync of a listener's library (favorites, albums, artists, playlists) for the
+ * TuneCamp website player, plus the public "shared" playlists it publishes.
  */
 
 const BUCKETS = new Set(["favorites", "albums", "artists", "playlists", "shared"]);
@@ -25,8 +14,6 @@ const MAX_RECORDS_PER_PUT = 200;
 const MAX_RECORD_BYTES = 64 * 1024;
 const MAX_ROWS_PER_PUB = 5000;
 const MAX_BYTES_PER_PUB = 8 * 1024 * 1024;
-const MAX_SKEW_MS = 5 * 60 * 1000;
-const PUB_RE = /^[A-Za-z0-9_-]{20,100}$/;
 
 interface SyncRecord {
 	bucket: string;
@@ -47,80 +34,9 @@ function isRecord(r: any): r is SyncRecord {
 	);
 }
 
-export function createLibrarySyncRoutes(container: ServiceContainer): Router {
-	const authService = container.authService;
-	const db = ((container.database as any).db || container.database) as import("better-sqlite3").Database;
-	const router = Router();
-	// Raw text, not json(): the signature covers the exact bytes the client sent.
-	router.use(text({ type: "*/*", limit: MAX_BODY }));
-	router.use(rateLimit({ windowMs: 60 * 1000, max: 120 }));
-
-	/** Returns the pub key if the request is signed by an active account here, else answers 401/403. */
-	async function authenticate(req: any, res: any): Promise<string | null> {
-		const pub = String(req.params.pub || "");
-		const [ts, sig] = String(req.headers["x-fid-auth"] || "").split(".");
-		const issuedAt = Number(ts);
-		if (!PUB_RE.test(pub) || !sig || !Number.isSafeInteger(issuedAt) || Math.abs(Date.now() - issuedAt) > MAX_SKEW_MS) {
-			res.status(401).json({ error: "Missing or stale signature" });
-			return null;
-		}
-		const body = typeof req.body === "string" ? req.body : "";
-		const bodyHash = crypto.createHash("sha256").update(body).digest("hex");
-		const payload = `fid-library:${req.method}:${req.baseUrl}${req.path}:${ts}:${bodyHash}`;
-		if (!(await verifySignature(payload, sig, pub))) {
-			res.status(401).json({ error: "Invalid signature" });
-			return null;
-		}
-		const user = authService.getUserByZenPubKey(pub);
-		if (!user || !user.is_active) {
-			res.status(403).json({ error: "This identity is not linked to an account on this instance" });
-			return null;
-		}
-		return pub;
-	}
-
-	// GET /:pub/account — does this instance hold an active account for this identity key?
-	// Lets a new device find where its library lives without a relay. It reveals only the
-	// link between a public key and a username, which the passport endpoints already publish.
-	router.get("/:pub/account", (req, res) => {
-		const pub = req.params.pub;
-		const user = PUB_RE.test(pub) ? authService.getUserByZenPubKey(pub) : undefined;
-		if (!user || !user.is_active) return res.status(404).json({ error: "Not found" });
-		res.json({ username: user.username });
-	});
-
-	// GET /:pub/shared/:id — the one public read: a playlist its owner chose to publish.
-	router.get("/:pub/shared/:id", (req, res) => {
-		if (!PUB_RE.test(req.params.pub)) return res.status(404).json({ error: "Not found" });
-		sendShared(db, req.params.pub, req.params.id, res);
-	});
-
-	// GET /:pub?since=<ms> — every record changed after `since`, tombstones included.
-	router.get("/:pub", async (req, res) => {
-		const pub = await authenticate(req, res);
-		if (!pub) return;
-		res.json({ records: pullRecords(db, pub, req.query.since) });
-	});
-
-	// PUT /:pub — upserts a batch; a record only lands if it is newer than the one stored.
-	router.put("/:pub", async (req, res) => {
-		const pub = await authenticate(req, res);
-		if (!pub) return;
-		let records: unknown;
-		try {
-			records = JSON.parse(req.body).records;
-		} catch {
-			return res.status(400).json({ error: "Invalid JSON" });
-		}
-		pushRecords(db, pub, records, res);
-	});
-
-	return router;
-}
-
 type Db = import("better-sqlite3").Database;
 
-/** Storage key for an account that syncs with a password login; `:` keeps it apart from FID pub keys. */
+/** Storage key in `library_sync.pub` (the column name predates accounts). */
 const userKey = (userId: number) => `u:${userId}`;
 
 function sendShared(db: Db, key: string, id: string, res: any) {
@@ -211,7 +127,7 @@ export function createLibraryRoutes(container: ServiceContainer): Router {
 		sendShared(db, userKey(owner.id), req.params.id, res);
 	});
 
-	async function authenticate(req: any, res: any): Promise<string | null> {
+	async function authenticate(req: any, res: any) {
 		const header = String(req.headers.authorization || "");
 		const payload = header.startsWith("Bearer ") ? await authService.verifyToken(header.slice(7)) : null;
 		// A url-scoped token belongs in a query string, not here.
@@ -219,19 +135,26 @@ export function createLibraryRoutes(container: ServiceContainer): Router {
 			res.status(401).json({ error: "Not signed in" });
 			return null;
 		}
-		return userKey(payload.userId);
+		return payload;
 	}
 
 	// GET /me?since=<ms> — every record changed after `since`, tombstones included.
 	router.get("/me", async (req, res) => {
-		const key = await authenticate(req, res);
-		if (key) res.json({ records: pullRecords(db, key, req.query.since) });
+		const user = await authenticate(req, res);
+		if (user) res.json({ records: pullRecords(db, userKey(user.userId), req.query.since) });
+	});
+
+	// GET /me/instance — the account's releases, playlists, stars and followed artists on this instance.
+	const snapshot = createInstanceSnapshotHandler(container);
+	router.get("/me/instance", async (req, res) => {
+		const user = await authenticate(req, res);
+		if (user) await snapshot(user.username, res);
 	});
 
 	// PUT /me — { records } upserts a batch; a record only lands if it is newer than the one stored.
 	router.put("/me", async (req, res) => {
-		const key = await authenticate(req, res);
-		if (key) pushRecords(db, key, req.body?.records, res);
+		const user = await authenticate(req, res);
+		if (user) pushRecords(db, userKey(user.userId), req.body?.records, res);
 	});
 
 	return router;

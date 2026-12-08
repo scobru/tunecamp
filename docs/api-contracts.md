@@ -29,7 +29,6 @@ URLs the browser loads by itself (`<audio>` streams, download links, the board E
 | `POST` | `/api/auth/password` | Change own password. Ends every other session and returns a fresh token |
 | `POST` | `/api/auth/logout-all` | End every session of the account, on all devices |
 
-> Cross-instance **FID (Ed25519)** authentication and library sync endpoints live under `/api/auth/zen/*` (`/challenge`, `/link`, `/link-code`, `/set`, `/sso`, `/user/:username/public`, `/library/:pub`). See [FID-IDENTITY.md](./FID-IDENTITY.md).
 
 ### Library Sync (`/api/library`)
 

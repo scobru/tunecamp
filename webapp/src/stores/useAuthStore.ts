@@ -31,7 +31,6 @@ interface AuthState {
 	isAdminLoading: boolean;
 	isInitializing: boolean;
 	loginAdmin: (username: string, password?: string) => Promise<void>;
-	loginWithPair: (pair: any) => Promise<void>;
 	checkAdminAuth: () => Promise<void>;
 	logoutAdmin: () => void;
 }
@@ -88,7 +87,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 							alias: (status as any).alias ?? null,
 							avatar: (status as any).avatar ?? null,
 							email: (status as any).email ?? null,
-							zenAuthMode: (status as any).zenAuthMode ?? null,
 						} as User)
 					: null);
 
@@ -157,12 +155,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
 	loginAdmin: async (username, password) => {
 		return get().login(username, password);
-	},
-
-	loginWithPair: async (_pair: any) => {
-		throw new Error(
-			"Pair login is no longer supported. Please log in with username and password.",
-		);
 	},
 
 	checkAdminAuth: async () => {

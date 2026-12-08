@@ -29,7 +29,6 @@ Gli URL che il browser carica da solo (stream `<audio>`, link di download, l'Eve
 | `POST` | `/api/auth/password` | Cambia la propria password. Chiude tutte le altre sessioni e restituisce un token nuovo |
 | `POST` | `/api/auth/logout-all` | Chiude tutte le sessioni dell'account, su tutti i dispositivi |
 
-> Gli endpoint cross-istanza per l'autenticazione **FID (Ed25519)** e la sync della libreria si trovano sotto `/api/auth/zen/*` (`/challenge`, `/link`, `/link-code`, `/set`, `/sso`, `/user/:username/public`, `/library/:pub`). Vedi [FID-IDENTITY.md](./FID-IDENTITY.md).
 
 ### Sync libreria (`/api/library`)
 

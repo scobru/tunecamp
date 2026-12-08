@@ -54,9 +54,6 @@ export const authApi = {
 				mustChangePassword?: boolean;
 				pair?: any;
 				isActive?: boolean;
-				/** Zen identity public key, null for accounts that have none yet. */
-				zenPub?: string | null;
-				zenAuthMode?: string;
 			}>("auth/login", { username, password, pubKey, proof }),
 		),
 
@@ -143,40 +140,6 @@ export const authApi = {
 	logout: () => {
 		API.setToken(null);
 	},
-
-	// --- Zen Identity Linking ---
-	loginWithSso: (ssoToken: any, apSeed: string) =>
-		handleResponse(
-			api.post<{
-				success: boolean;
-				token: string;
-				isNewUser: boolean;
-				username: string;
-			}>("auth/zen/sso", { ssoToken, apSeed }),
-		),
-
-	/**
-	 * A one-time code for the FID portal to bind a key to the account that is signed in here.
-	 * The portal is another origin and must not receive the session token, so it carries this
-	 * code instead (in the URL fragment) and the signed challenge proves the key.
-	 */
-	createFidLinkCode: () =>
-		handleResponse(
-			api.post<{ success: boolean; code: string; expiresInSeconds: number }>(
-				"auth/zen/link-code",
-			),
-		),
-
-	/** Trades the one-time code left by the portal in the callback URL for the session JWT. */
-	exchangeSsoCode: (code: string) =>
-		handleResponse(
-			api.post<{
-				success: boolean;
-				token: string;
-				isNewUser: boolean;
-				username: string;
-			}>("auth/zen/sso/exchange", { code }),
-		),
 
 	// --- API Tokens ---
 	getApiTokens: () => handleResponse(api.get<any[]>("users/me/api-tokens")),

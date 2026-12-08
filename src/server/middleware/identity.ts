@@ -21,13 +21,10 @@ export interface RequestIdentity {
 	userId: number | undefined;
 	artistId: number | null | undefined;
 	context: ViewerContext;
-	zenPubKey?: string;
 }
 
 /**
- * The account row as the derivation needs it. Both `getAdminById` and
- * `getUserByZenPubKey` already return a superset of this, which is the point:
- * the JWT path and the FID path are two adapters onto one identity.
+ * The account row as the derivation needs it; `getAdminById` returns a superset.
  */
 export interface ResolvedAccount {
 	id: number;
@@ -148,25 +145,6 @@ export function deriveIdentity(
 }
 
 /**
- * Derive an identity straight from an account, for credentials that carry no
- * token — today the FID header, which names a `zen_pub` key instead.
- */
-export function deriveIdentityFromAccount(
-	account: ResolvedAccount & { is_root?: boolean },
-	zenPubKey?: string,
-): RequestIdentity {
-	const identity = build({
-		userId: account.id,
-		username: account.username,
-		role: account.role,
-		artistId: account.artist_id,
-		isActive: account.is_active === 1,
-		isRoot: account.is_root ?? account.id === 1,
-	});
-	return zenPubKey ? { ...identity, zenPubKey } : identity;
-}
-
-/**
  * Stamp an identity onto the request. The single writer: guards decide who may
  * pass, never what a request identity looks like.
  */
@@ -180,5 +158,4 @@ export function applyIdentity(req: AuthenticatedRequest, identity: RequestIdenti
 	req.userId = identity.userId;
 	req.artistId = identity.artistId;
 	req.context = identity.context;
-	if (identity.zenPubKey !== undefined) req.zenPubKey = identity.zenPubKey;
 }
