@@ -6,7 +6,7 @@ Questa guida illustra come configurare un ambiente di sviluppo locale per TuneCa
 
 - **Node.js**: versione 18 o superiore
 - **FFmpeg**: Richiesto per l'elaborazione audio e la generazione delle forme d'onda
-- **Toolchain di build nativa**: Richiesta per compilare i moduli nativi (`better-sqlite3`, `node-datachannel`/`webtorrent`, …) quando nessun binario precompilato corrisponde alla tua piattaforma. Installa **Python 3**, **make** e un **compilatore C/C++** (`gcc`/`g++` su Linux, gli Xcode Command Line Tools su macOS, o il workload "Desktop development with C++" su Windows). Serve anche **CMake** se `node-datachannel` deve compilare dai sorgenti. Su Debian/Ubuntu: `sudo apt install build-essential python3 cmake`. Sono gli stessi strumenti che il Dockerfile installa (`python3 make g++`) per la build dell'immagine, quindi la via Docker non li richiede sull'host.
+- **Toolchain di build nativa**: Richiesta per compilare i moduli nativi (`better-sqlite3`, …) quando nessun binario precompilato corrisponde alla tua piattaforma. Installa **Python 3**, **make** e un **compilatore C/C++** (`gcc`/`g++` su Linux, gli Xcode Command Line Tools su macOS, o il workload "Desktop development with C++" su Windows). Su Debian/Ubuntu: `sudo apt install build-essential python3`. Sono gli stessi strumenti che il Dockerfile installa (`python3 make g++`) per la build dell'immagine, quindi la via Docker non li richiede sull'host.
 - **SQLite3**: Opzionale — utile per l'ispezione manuale del database
 
 ## Configurazione Iniziale
@@ -56,14 +56,17 @@ Il server di sviluppo del frontend è attivo all'indirizzo `http://localhost:517
 
 ## Esecuzione dei Test
 
-Il progetto utilizza **Jest** per la suite di test esistente. I nuovi moduli dovrebbero utilizzare **Vitest**.
+Il backend utilizza **Jest** (`npm test` dalla root), mentre la webapp utilizza **Vitest** (`npm --prefix webapp test`).
 
 ```bash
-# Esegui tutti i test
+# Esegui tutti i test backend
 npm test
 
-# Esegui un file di test specifico
-npm test src/server/auth.test.ts
+# Esegui un file di test backend specifico
+npm test src/server/routes/auth/__tests__/auth.test.ts
+
+# Esegui i test della webapp
+npm --prefix webapp test
 ```
 
 Verifica che non vi siano errori di TypeScript prima di aprire una PR:
@@ -82,8 +85,10 @@ Sotto la cartella `src/tools/` sono disponibili diversi script di manutenzione:
 | `restore.ts` | `node dist/tools/restore.js ./backups/tunecamp-<data>.db --force` | Ripristina da un backup |
 | `generate-codes.ts` | — | Genera codici di sblocco per le release |
 | `relink-tracks.ts` | — | Aggiorna i percorsi dei file audio dopo lo spostamento della libreria |
-| `migrate-dedupe.js` | `npm run migrate:dedupe` | Rimuove i brani duplicati dal database |
-| `migrate-visibility.js` | `npm run migrate:visibility` | Aggiorna in blocco la visibilità di album e tracce |
+| `clean-folders.ts` | — | Ripulisce cartelle vuote o orfane nella directory musicale |
+| `fix-paths.ts` | — | Corregge percorsi file malformati nel database |
+| `migrate-dedupe.ts` | `npm run migrate:dedupe` | Rimuove i brani duplicati dal database |
+| `migrate-visibility.ts` | `npm run migrate:visibility` | Aggiorna in blocco la visibilità di album e tracce |
 
 Consulta [backup-migration.md](./backup-migration.md) per maggiori dettagli sulla manutenzione dei dati.
 

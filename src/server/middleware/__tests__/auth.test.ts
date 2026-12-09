@@ -19,10 +19,10 @@ function makeAuthService(overrides: Partial<AuthService> & { payload?: TokenPayl
     const svc: any = {
         verifyToken: jest.fn(async (token: string) =>
             token === 'valid-token' || token === 'tc_app' ? payload
-                : token === 'url-token' && payload ? { ...payload, scope: 'url' } : null
+                : token === 'url-token' && payload ? { ...payload, scope: 'url' }
+                : token === 'library-token' && payload ? { ...payload, scope: 'library' } : null
         ),
         getUserByUsername: jest.fn(() => undefined),
-        getUserByZenPubKey: jest.fn(() => undefined),
         isRootAdmin: jest.fn(() => false),
         ...overrides,
     } as any;
@@ -129,6 +129,15 @@ describe('auth middleware query-token scoping', () => {
 
     test('a url token is not a session: refused in the Authorization header', async () => {
         const req = makeReq('/api/playlists', { header: 'Bearer url-token' });
+        const res = makeRes();
+        await middleware.requireUser(req, res, next);
+
+        expect(next).not.toHaveBeenCalled();
+        expect(res.status).toHaveBeenCalledWith(401);
+    });
+
+    test('a library token is not a session: refused in the Authorization header', async () => {
+        const req = makeReq('/api/playlists', { header: 'Bearer library-token' });
         const res = makeRes();
         await middleware.requireUser(req, res, next);
 
@@ -387,94 +396,6 @@ describe('auth middleware requireRootAdmin', () => {
         expect(next).toHaveBeenCalled();
         expect(req.isRootAdmin).toBe(true);
         expect(req.isAdmin).toBe(true);
-    });
-});
-
-describe('auth middleware requireFidAuth', () => {
-    let next: NextFunction;
-
-    beforeEach(() => {
-        next = jest.fn();
-    });
-
-    test('rejects when no FID header present', async () => {
-        const middleware = createAuthMiddleware(makeAuthService());
-        const req = makeReq('/api/mcp/x', {});
-        const res = makeRes();
-        await middleware.requireFidAuth(req, res, next);
-
-        expect(next).not.toHaveBeenCalled();
-        expect(res.status).toHaveBeenCalledWith(401);
-        expect(res.json).toHaveBeenCalledWith({ error: 'FID authentication required' });
-    });
-
-    test('rejects a Bearer header (not FID-prefixed)', async () => {
-        const middleware = createAuthMiddleware(makeAuthService());
-        const req = makeReq('/api/mcp/x', { header: 'Bearer valid-token' });
-        const res = makeRes();
-        await middleware.requireFidAuth(req, res, next);
-
-        expect(next).not.toHaveBeenCalled();
-        expect(res.status).toHaveBeenCalledWith(401);
-    });
-
-    test('rejects an empty FID key', async () => {
-        const middleware = createAuthMiddleware(makeAuthService());
-        const req = makeReq('/api/mcp/x', { header: 'FID   ' });
-        const res = makeRes();
-        await middleware.requireFidAuth(req, res, next);
-
-        expect(next).not.toHaveBeenCalled();
-        expect(res.status).toHaveBeenCalledWith(401);
-        expect(res.json).toHaveBeenCalledWith({ error: 'Invalid FID header' });
-    });
-
-    test('rejects an unknown zen_pub key', async () => {
-        const middleware = createAuthMiddleware(makeAuthService({
-            getUserByZenPubKey: jest.fn(() => undefined),
-        }));
-        const req = makeReq('/api/mcp/x', { header: 'FID zenpub123' });
-        const res = makeRes();
-        await middleware.requireFidAuth(req, res, next);
-
-        expect(next).not.toHaveBeenCalled();
-        expect(res.status).toHaveBeenCalledWith(401);
-        expect(res.json).toHaveBeenCalledWith({ error: 'FID identity not found' });
-    });
-
-    test('rejects an inactive user', async () => {
-        const middleware = createAuthMiddleware(makeAuthService({
-            getUserByZenPubKey: jest.fn(() => ({
-                id: 7, username: 'zenuser', artist_id: null, artist_name: null,
-                role: UserRole.NORMAL_USER, storage_quota: 0, is_active: 0,
-                created_at: '', is_root: false, can_peer: 0,
-            })),
-        }));
-        const req = makeReq('/api/mcp/x', { header: 'FID zenpub123' });
-        const res = makeRes();
-        await middleware.requireFidAuth(req, res, next);
-
-        expect(next).not.toHaveBeenCalled();
-        expect(res.status).toHaveBeenCalledWith(403);
-        expect(res.json).toHaveBeenCalledWith({ error: 'Account is inactive' });
-    });
-
-    test('authenticates an active zen_pub identity and sets zenPubKey', async () => {
-        const middleware = createAuthMiddleware(makeAuthService({
-            getUserByZenPubKey: jest.fn(() => ({
-                id: 7, username: 'zenuser', artist_id: 3, artist_name: 'Artist',
-                role: UserRole.ADMIN, storage_quota: 0, is_active: 1,
-                created_at: '', is_root: false, can_peer: 0,
-            })),
-        }));
-        const req = makeReq('/api/mcp/x', { header: 'FID  zenpub123  ' });
-        await middleware.requireFidAuth(req, makeRes(), next);
-
-        expect(next).toHaveBeenCalled();
-        expect(req.zenPubKey).toBe('zenpub123');
-        expect(req.username).toBe('zenuser');
-        expect(req.isAdmin).toBe(true);
-        expect(req.artistId).toBe(3);
     });
 });
 

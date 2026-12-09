@@ -29,6 +29,18 @@ URLs the browser loads by itself (`<audio>` streams, download links, the board E
 | `POST` | `/api/auth/password` | Change own password. Ends every other session and returns a fresh token |
 | `POST` | `/api/auth/logout-all` | End every session of the account, on all devices |
 
+
+### Library Sync (`/api/library`)
+
+The website player's cross-device library. Wildcard CORS for requests without cookies; the bearer token is the credential.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `POST` | `/api/library/login` | `{ username, password }` → `{ token, username }`. Token has `scope: "library"`, lasts 30 days, opens only these routes. `403` while the account still has a default password. 20 attempts / 15 min per IP |
+| `GET` | `/api/library/me?since=<ms>` | Records changed after `since` (tombstones included). `Authorization: Bearer <library or session token>` |
+| `PUT` | `/api/library/me` | `{ records: [{ bucket, id, d, at, del }] }`; last write wins by `at`. Buckets: `favorites`, `albums`, `artists`, `playlists`, `shared`. Limits: 200 records/request, 64 KB/record, 5000 records and 8 MB per account (`413`) |
+| `GET` | `/api/library/shared/:username/:id` | A playlist its owner published, `{ name, owner, items, at }`. Anonymous |
+
 ### Music Catalog (`/api/catalog`, `/api/tracks`, `/api/albums`)
 
 | Method | Path | Description |
@@ -105,6 +117,16 @@ All routes require login. See [COLLAB.md](COLLAB.md) for the full feature writeu
 | `POST` | `/api/payments/verify` | Verify an on-chain transaction (ETH/USDC) on Base |
 | `GET` | `/api/payments/download/:trackId?code=...` | Download a purchased track via unlock code |
 | `GET` | `/api/payments/rate/USD` | Current ETH/USD exchange rate |
+
+### AI Library Assistant (`/api/ai`)
+
+Requires an authenticated curator/artist/admin session (`requireUser`). See [ai-integrations.md](./ai-integrations.md).
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/ai/status` | Check whether OpenRouter is configured and return the active model ID |
+| `POST` | `/api/ai/chat` | Run a tool-calling assistant turn (`messages`, optional `context`) and return staged `proposals` |
+| `POST` | `/api/ai/apply` | Persist selected track, album, artist, or admin system `proposals` and sync file tags |
 
 ### Metadata & External Search (`/api/metadata`)
 

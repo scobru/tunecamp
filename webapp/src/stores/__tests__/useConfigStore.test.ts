@@ -34,7 +34,6 @@ describe('useConfigStore', () => {
             telegram: { active: false },
             openrouter: { configured: true, model: 'gpt-4' },
             stripe: { configured: true, webhookConfigured: true },
-            moonpay: { configured: false },
             youtube: { online: true },
             spotify: { online: true },
             soundcloud: { online: true },

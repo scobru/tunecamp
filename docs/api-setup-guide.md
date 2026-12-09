@@ -40,7 +40,7 @@ Stripe Connect lets you route fiat payments directly to each artist's Stripe acc
 
 ---
 
-## 4. Transactional Email
+## 3. Transactional Email
 
 ### Brevo (Password Reset)
 TuneCamp's login is username + password only, with no built-in mail server — Brevo's HTTP API sends the "reset your password" email.
@@ -54,7 +54,7 @@ Without `BREVO_API_KEY`/`BREVO_SENDER_EMAIL` configured, `/forgot-password` stil
 
 ---
 
-## 5. Messaging & Social
+## 4. Messaging & Social
 
 ### Telegram Bot (Quick Ingestion)
 1. Search for [@BotFather](https://t.me/BotFather) on Telegram.
@@ -64,13 +64,13 @@ Without `BREVO_API_KEY`/`BREVO_SENDER_EMAIL` configured, `/forgot-password` stil
 
 ---
 
-## 6. Peer-to-Peer (P2P)
+## 5. Peer-to-Peer (P2P)
 
 P2P content acquisition (Soulseek, BitTorrent, yt-dlp) is handled by the [Sidecamp desktop app](./sidecamp.md), a standalone companion that runs on your local machine and syncs downloads to your TuneCamp instance. See [Sidecamp](./sidecamp.md) for setup instructions.
 
 ---
 
-## 7. Server Configuration
+## 6. Server Configuration
 
 All of these keys can be configured in two ways:
 
@@ -80,8 +80,6 @@ Create a `.env` file in the project root:
 STRIPE_SECRET_KEY=sk_...
 STRIPE_WEBHOOK_SECRET=whsec_...
 OPENROUTER_API_KEY=sk-or-v1-...
-TUNECAMP_GDRIVE_CLIENT_ID=...
-TUNECAMP_GDRIVE_CLIENT_SECRET=...
 TUNECAMP_TELEGRAM_BOT_TOKEN=...
 TUNECAMP_TELEGRAM_MASTER_ID=...
 BREVO_API_KEY=...
@@ -93,7 +91,7 @@ Many of these keys can be entered directly in TuneCamp's Admin interface under t
 
 ---
 
-## 8. Model Context Protocol (MCP)
+## 7. Model Context Protocol (MCP)
 
 If you want to connect an external AI chatbot (e.g. Claude Desktop) to TuneCamp, you can use the built-in MCP server. Clients authenticate with per-user personal tokens (Bearer `tc_...`) that can be generated from your Profile in the webapp.
 For the setup guide and how to use the bridge script, see [mcp-setup-guide.md](./mcp-setup-guide.md).

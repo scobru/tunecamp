@@ -114,8 +114,6 @@ export function createApp(config: ServerConfig): AppSetupResult {
     app.use('/api/catalog', publicFederationCors);
     app.use('/api/samples', publicFederationCors);
     app.use('/api/sample-packs', publicFederationCors);
-    app.use('/api/auth/zen/user', publicFederationCors);
-    app.use('/api/auth/zen/verify', publicFederationCors);
     
     // GET /api/playlists/:id/public is the one anonymous read in an otherwise
     // members-only router, so it opts in by path rather than mounting the whole
@@ -143,75 +141,19 @@ export function createApp(config: ServerConfig): AppSetupResult {
     app.use('/api/releases', publicFederationCors);
     app.use('/api/albums', publicFederationCors);
 
-    // POST /api/auth/zen/sso is called by the FID identity portal, which is by design a
-    // different origin (and may be one the user self-hosts), so the origin cannot be the
-    // security boundary here — the signed SSO token is. The request carries no cookies and,
-    // in code mode, hands the portal nothing but a one-time code. /sso/exchange is
-    // deliberately excluded: only the user's own webapp may trade a code for a session.
-    const ssoPortalCors = cors({ origin: '*', credentials: false, methods: ['POST', 'OPTIONS'] });
-    app.use('/api/auth/zen/sso', (req, res, next) => {
-        if (req.path !== '/' || !!req.headers.cookie || !!req.headers.authorization) return next();
-        ssoPortalCors(req, res, (err?: any) => {
-            if (err) return next(err);
-            res.locals.skipStrictCors = true;
-            next();
-        });
-    });
-
-    // POST /api/auth/zen/link is called by the FID identity portal to register a
-    // cross-instance link. The portal authenticates via a Zen SEA signed challenge
-    // (zenPubKey + seaSignature), not a session cookie, so it must be accessible
-    // cross-origin and cannot rely on authMiddleware.requireUser.
-    const linkPortalCors = cors({ origin: '*', credentials: false, methods: ['POST', 'OPTIONS'] });
-    app.use('/api/auth/zen/link', (req, res, next) => {
-        if (req.path !== '/' || !!req.headers.cookie || !!req.headers.authorization) return next();
-        linkPortalCors(req, res, (err?: any) => {
-            if (err) return next(err);
-            res.locals.skipStrictCors = true;
-            next();
-        });
-    });
-
-    // POST /api/auth/zen/set, when the FID portal binds a key with a one-time link code from the
-    // user's own webapp instead of the session token. The code proves the account, the signed
-    // challenge proves the key; a request that carries a cookie or Authorization header is the
-    // webapp's own and keeps strict CORS.
-    const setPortalCors = cors({ origin: '*', credentials: false, methods: ['POST', 'OPTIONS'] });
-    app.use('/api/auth/zen/set', (req, res, next) => {
-        if (req.path !== '/' || !!req.headers.cookie || !!req.headers.authorization) return next();
-        setPortalCors(req, res, (err?: any) => {
-            if (err) return next(err);
-            res.locals.skipStrictCors = true;
-            next();
-        });
-    });
-
-    // GET /api/auth/zen/challenge is step 1 of the same portal flow /link completes, so
-    // it needs the same cross-origin allowance — without it the portal's fetch is blocked
-    // by the browser before it ever reaches the route. It hands out nothing but a nonce;
-    // the signature verified in /link is what authenticates.
-    const challengePortalCors = cors({ origin: '*', credentials: false, methods: ['GET', 'OPTIONS'] });
-    app.use('/api/auth/zen/challenge', (req, res, next) => {
-        if (req.path !== '/' || !!req.headers.cookie || !!req.headers.authorization) return next();
-        challengePortalCors(req, res, (err?: any) => {
-            if (err) return next(err);
-            res.locals.skipStrictCors = true;
-            next();
-        });
-    });
-
-    // The website player syncs a listener's library from another origin. Authentication is
-    // a signature in X-Fid-Auth, not a cookie or Authorization header, so wildcard CORS
-    // without credentials exposes nothing a signature holder couldn't already do.
-    const librarySyncCors = cors({
+    // /api/library is the website's library sync (another origin). It authenticates with a
+    // Bearer token the page holds and sends explicitly, never with cookies, so a cross-site
+    // request cannot ride an ambient session: the origin is not the boundary, the token is.
+    // A request carrying cookies still falls through to the strict path.
+    const libraryCors = cors({
         origin: '*',
         credentials: false,
-        methods: ['GET', 'PUT', 'OPTIONS'],
-        allowedHeaders: ['Content-Type', 'X-Fid-Auth'],
+        methods: ['GET', 'PUT', 'POST', 'OPTIONS'],
+        allowedHeaders: ['Content-Type', 'Authorization'],
     });
-    app.use('/api/auth/zen/library', (req, res, next) => {
-        if (!!req.headers.cookie || !!req.headers.authorization) return next();
-        librarySyncCors(req, res, (err?: any) => {
+    app.use('/api/library', (req, res, next) => {
+        if (req.headers.cookie) return next();
+        libraryCors(req, res, (err?: any) => {
             if (err) return next(err);
             res.locals.skipStrictCors = true;
             next();

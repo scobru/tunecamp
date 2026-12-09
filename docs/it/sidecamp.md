@@ -74,19 +74,25 @@ L'applicazione Sidecamp è un **pacchetto desktop autonomo** ospitato in un repo
 
 ### Installazione
 
-Scarica l'ultimo installer `.exe` dal repository o compilalo dai sorgenti:
+Scarica l'ultimo installer desktop (**Windows `.exe`**, **macOS `.dmg`** o **Linux `AppImage` / `.deb`**) da [GitHub Releases](https://github.com/scobru/sidecamp/releases), oppure compilalo dai sorgenti:
 
 ```bash
 git clone https://github.com/scobru/sidecamp.git
 cd sidecamp
 npm install
-npm run build
+
+# App desktop Electron
+npm run build --workspace apps/sidecamp
+
+# Client / daemon CLI headless (senza Electron)
+npm run build --workspace apps/sidecamp-cli
+node apps/sidecamp-cli/dist/index.js --help
 ```
 
 ### Utilizzo
 
-1. Apri Sidecamp sul tuo computer.
-2. Nella scheda **Impostazioni**, inserisci l'URL del tuo Host TuneCamp (es. `https://tuo-dominio-tunecamp.com`) e il tuo token di autenticazione (JWT).
-3. Nella **Dashboard di Condivisione**, seleziona le cartelle locali che desideri condividere.
-4. Attiva le connessioni a Soulseek o Torrents. I brani scaricati verranno automaticamente indicizzati dal daemon e condivisi nuovamente col tuo server.
+1. Apri Sidecamp sul tuo computer (oppure avvia il daemon `sidecamp-cli`).
+2. Nella scheda **Settings**, inserisci l'URL del tuo Host TuneCamp (es. `https://tuo-dominio-tunecamp.com`) ed effettua l'accesso (o incolla il tuo token JWT).
+3. Nella scheda **Sharing**, seleziona le cartelle locali che desideri condividere tramite il tunnel peer.
+4. Usa **Search** per cercare e scaricare musica da 7 sorgenti (Soulseek, SoundCloud, Bandcamp, torrent, Archive.org, YouTube e rete peer TuneCamp); i brani scaricati possono essere caricati sulla tua istanza o ricondivisi tramite il tunnel peer.
 

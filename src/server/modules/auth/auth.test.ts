@@ -382,19 +382,16 @@ describe("AuthService - track quota", () => {
 	});
 });
 
-describe("AuthService - zen_auth_mode", () => {
+// FID sign-in is gone. Accounts it created have an empty password_hash and
+// zen_auth_mode = 'zen'; they must not open with an empty password, and an
+// administrator or the email reset must be able to give them one.
+describe("AuthService - accounts without a password", () => {
+	// Full schema: `email` and `password_reset_tokens` come from createDatabase.
 	let database: any;
 	let authService: any;
 
 	beforeEach(async () => {
-		database = new Database(":memory:");
-		database.exec(`
-            CREATE TABLE IF NOT EXISTS zen_users (
-                pub TEXT PRIMARY KEY,
-                epub TEXT NOT NULL,
-                alias TEXT UNIQUE NOT NULL
-            );
-        `);
+		database = createDatabase(":memory:").db;
 		authService = createAuthService(database, "secret", "admin", "tunecamp");
 		await authService.init();
 	});
@@ -403,71 +400,18 @@ describe("AuthService - zen_auth_mode", () => {
 		if (database) database.close();
 	});
 
-	test("createAdmin sets zen_auth_mode to hybrid when password and zenPubKey are provided", async () => {
-		const { id } = await authService.createAdmin(
-			"alice",
-			"password123",
-			null,
-			"admin",
-			"zenPub123",
-		);
-		const user = database
-			.prepare("SELECT zen_auth_mode, zen_pub FROM admin WHERE id = ?")
-			.get(id);
-		expect(user.zen_auth_mode).toBe("hybrid");
-		expect(user.zen_pub).toBe("zenPub123");
-	});
+	test("a former FID-only account cannot sign in until it gets a password", async () => {
+		const { id } = await authService.createAdmin("eve", null, null, "admin");
+		database
+			.prepare("UPDATE admin SET zen_auth_mode = 'zen', email = ? WHERE id = ?")
+			.run("eve@example.com", id);
+		expect(await authService.authenticateUser("eve", "")).toBe(false);
+		expect(await authService.authenticateUser("eve", "anything")).toBe(false);
 
-	test("createAdmin sets zen_auth_mode to zen when only zenPubKey is provided", async () => {
-		const { id } = await authService.createAdmin(
-			"bob",
-			null,
-			null,
-			"admin",
-			"zenPub456",
-		);
-		const user = database
-			.prepare("SELECT zen_auth_mode, zen_pub FROM admin WHERE id = ?")
-			.get(id);
-		expect(user.zen_auth_mode).toBe("zen");
-		expect(user.zen_pub).toBe("zenPub456");
-	});
-
-	test("createAdmin sets zen_auth_mode to local when only password is provided", async () => {
-		const { id } = await authService.createAdmin(
-			"carol",
-			"password123",
-			null,
-			"admin",
-		);
-		const user = database
-			.prepare("SELECT zen_auth_mode, zen_pub FROM admin WHERE id = ?")
-			.get(id);
-		expect(user.zen_auth_mode).toBe("local");
-		expect(user.zen_pub).toBeNull();
-	});
-
-	test("createUser sets zen_auth_mode correctly", async () => {
-		const { id } = await authService.createUser(
-			"dave",
-			null,
-			null,
-			0,
-			"zenPub789",
-			"user",
-		);
-		const user = database
-			.prepare("SELECT zen_auth_mode, zen_pub FROM admin WHERE id = ?")
-			.get(id);
-		expect(user.zen_auth_mode).toBe("zen");
-		expect(user.zen_pub).toBe("zenPub789");
-	});
-
-	test("changePassword throws for ZEN-only account", async () => {
-		await authService.createAdmin("eve", null, null, "admin", "zenPub999");
-		await expect(authService.changePassword("eve", "newpass")).rejects.toThrow(
-			"Cannot reset password for ZEN-only account",
-		);
+		const issued = authService.createPasswordResetToken("eve@example.com");
+		expect(issued).not.toBeNull();
+		await expect(authService.resetPasswordWithToken(issued.token, "newpass456")).resolves.toBe(true);
+		expect(await authService.authenticateUser("eve", "newpass456")).not.toBe(false);
 	});
 
 	test("changePassword succeeds for local account", async () => {
@@ -484,111 +428,6 @@ describe("AuthService - zen_auth_mode", () => {
 			.prepare("SELECT password_hash FROM admin WHERE id = ?")
 			.get(id);
 		expect(user.password_hash).not.toBe("password123");
-	});
-
-	test("authenticateUser returns zenAuthMode", async () => {
-		const passHash = await authService.hashPassword("password123");
-		database
-			.prepare(
-				"INSERT INTO admin (username, password_hash, zen_auth_mode, role) VALUES (?, ?, ?, ?)",
-			)
-			.run("grace", passHash, "hybrid", "user");
-		const result = await authService.authenticateUser("grace", "password123");
-		expect(result).not.toBe(false);
-		expect(result.zenAuthMode).toBe("hybrid");
-	});
-});
-
-// A FID-only account carries an empty password_hash and is meant to be reachable
-// only through its Zen keypair. Any path that writes password_hash would hand it
-// a working local password, so each one must refuse.
-describe("AuthService - FID-only accounts reject every password write", () => {
-	// The full schema is needed here: `email`, the security-question columns and
-	// `password_reset_tokens` all come from createDatabase, not from the auth
-	// service's own migration.
-	let database: any;
-	let authService: any;
-
-	beforeEach(async () => {
-		database = createDatabase(":memory:").db;
-		authService = createAuthService(database, "secret", "admin", "tunecamp");
-		await authService.init();
-	});
-
-	afterEach(() => {
-		if (database) database.close();
-	});
-
-	const createFidOnlyUser = async (username: string) =>
-		authService.createAdmin(username, null, null, "admin", `zenPub-${username}`);
-
-	test("setSecurityQuestions throws, so the recovery path can never be armed", async () => {
-		const { id } = await createFidOnlyUser("heidi");
-		await expect(
-			authService.setSecurityQuestions(id, "q1", "a1", "q2", "a2"),
-		).rejects.toThrow("Cannot set security questions for a FID-only account");
-	});
-
-	test("resetPasswordWithSecurityQuestions refuses even with correct answers", async () => {
-		const { id } = await createFidOnlyUser("ivan");
-		// Arm the recovery path directly in the DB, bypassing the service guard, to
-		// prove the reset itself refuses rather than relying on setSecurityQuestions.
-		const a1 = await authService.hashPassword("blue");
-		const a2 = await authService.hashPassword("rome");
-		database
-			.prepare(
-				"UPDATE admin SET security_q1 = ?, security_a1_hash = ?, security_q2 = ?, security_a2_hash = ? WHERE id = ?",
-			)
-			.run("colour?", a1, "city?", a2, id);
-
-		await expect(
-			authService.resetPasswordWithSecurityQuestions(
-				"ivan",
-				"blue",
-				"rome",
-				"newpass",
-			),
-		).resolves.toBe(false);
-		const user = database
-			.prepare("SELECT password_hash FROM admin WHERE id = ?")
-			.get(id);
-		expect(user.password_hash).toBe("");
-	});
-
-	test("createPasswordResetToken issues nothing for a FID-only account", async () => {
-		const { id } = await createFidOnlyUser("judy");
-		database
-			.prepare("UPDATE admin SET email = ? WHERE id = ?")
-			.run("judy@example.com", id);
-		expect(authService.createPasswordResetToken("judy@example.com")).toBeNull();
-	});
-
-	test("resetPasswordWithToken refuses a token minted before the account became FID-only", async () => {
-		const { id } = await authService.createAdmin(
-			"karl",
-			"password123",
-			null,
-			"admin",
-		);
-		database
-			.prepare("UPDATE admin SET email = ? WHERE id = ?")
-			.run("karl@example.com", id);
-		const issued = authService.createPasswordResetToken("karl@example.com");
-		expect(issued).not.toBeNull();
-
-		database
-			.prepare(
-				"UPDATE admin SET zen_auth_mode = 'zen', password_hash = '' WHERE id = ?",
-			)
-			.run(id);
-
-		await expect(
-			authService.resetPasswordWithToken(issued.token, "newpass"),
-		).resolves.toBe(false);
-		const user = database
-			.prepare("SELECT password_hash FROM admin WHERE id = ?")
-			.get(id);
-		expect(user.password_hash).toBe("");
 	});
 
 	test("a local account keeps working through every recovery path", async () => {
@@ -611,5 +450,5 @@ describe("AuthService - FID-only accounts reject every password write", () => {
 		await expect(
 			authService.resetPasswordWithToken(issued.token, "newpass456"),
 		).resolves.toBe(true);
-	});
-});
+	});});
+

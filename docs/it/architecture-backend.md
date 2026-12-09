@@ -64,10 +64,8 @@ TuneCamp utilizza **SQLite** come motore di database relazionale per la gestione
 
 - **`admin`**: Tabella contenente tutti gli account locali (tutti i ruoli, non solo l'amministratore: il nome ha ragioni storiche). Include `role`, `password_hash`, `artist_id`, quote di archiviazione.
 - **`password_reset_tokens`**: Token crittografici a scadenza per il reset password via Brevo.
-- **`library_sync`**: Record opachi per identità (`pub`, `bucket`, `id`, `d`, `at`, `del`) alla base della sync della libreria tra dispositivi del player del sito. I bucket privati (`favorites`, `albums`, `artists`, `playlists`) contengono testo cifrato; `shared` contiene le playlist pubbliche in chiaro. Vedi [FID-IDENTITY.md](./FID-IDENTITY.md).
-- **`zen_users`**: Cache del profilo identità FID (chiave pubblica, alias, avatar), sincronizzata con `admin.zen_pub` per il login SSO cross-istanza.
-- **`zen_cache`**: Tabella ereditata dal livello di sincronizzazione ZEN rimosso — conservata per compatibilità di schema ma non più scritta.
-- **`fid_registry`**: Registro passaporti e verifiche crittografiche dell'identità federata.
+- **`library_sync`**: Record per account (`pub` = `u:<userId>`, `bucket`, `id`, `d`, `at`, `del`) alla base della sync della libreria del player del sito (`/api/library`). `shared` contiene le playlist pubblicate. Vedi [api-contracts.md](./api-contracts.md#library-sync).
+- **`zen_users`**, **`fid_registry`**: tabelle legacy dell'identità FID rimossa; restano perché i database esistenti si aprano, non usate per l'autenticazione.
 - **`followers`** / **`following`**: Relazioni di tipo "follow" tra utenti locali e attori remoti ActivityPub.
 - **`posts`** / **`ap_notes`**: Messaggi e attività nel Fediverso.
 - **`board_messages`**: Messaggi della bacheca / bulletin board pubblica della community.
@@ -75,13 +73,12 @@ TuneCamp utilizza **SQLite** come motore di database relazionale per la gestione
 - **`comments`**: Commenti degli utenti su tracce e pubblicazioni.
 - **`reports`**: Segnalazioni di copyright o contenuti inappropriati in attesa di moderazione.
 - **`bookmarks`**: Segnalibri personali degli utenti.
-
-### Ritirate: tabelle della chat
+- **`contact_requests`** / **`user_blocks`**: Richieste di contatto ed elenchi di utenti bloccati.
 
 ### Condivisione P2P Peer Sharing (Sidecamp)
 
 - **`peer_sessions`**: Sessioni attive di connessione dei daemon autenticate su `/ws/peer`.
-- **`peer_tracks`** / **`peer_tracks_new`**: Manifesti effimeri dei brani condivisi dai daemon Sidecamp connessi.
+- **`peer_tracks`**: Manifesti effimeri dei brani condivisi dai daemon Sidecamp connessi.
 - **`peer_catalog_cache`**: Cache SQLite dei cataloghi peer delle istanze remote per la navigazione di rete.
 
 ### Federazione (ActivityPub & Discovery)
@@ -99,7 +96,7 @@ TuneCamp utilizza **SQLite** come motore di database relazionale per la gestione
 - **`assets`** / **`storage_accounts`**: Risorse e account di archiviazione cloud connessi.
 - **`track_stats`** / **`release_stats`**: Contatori aggregati degli ascolti e statistiche sul tempo di riproduzione.
 - **`settings`**: Configurazione chiave/valore dell'istanza.
-- **`api_tokens`** / **`oauth_clients`** / **`oauth_links`**: Token API personali (es. MCP) e collegamenti OAuth.
+- **`api_tokens`**: Token API personali (es. MCP, Subsonic/automazioni) salvati come hash SHA-256.
 - **`system_plugins`**: Stato (abilitato/disabilitato) dei provider di plugin.
 - **`samples`** / **`sample_packs`**: Upload di sample gratuiti (non in store) — BPM, tonalità, licenza, moderazione. Un sample può appartenere a un pack tramite `samples.pack_id`.
 - **`collab_projects`** / **`collab_versions`** / **`collab_stems`**: Creazione collaborativa di tracce multi-artista con snapshot di versioni append-only e caricamento stem.

@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from "express";
 import type { AuthService, TokenPayload } from "../modules/auth/auth.service.js";
 import { VisibilityGuardian, Capability, UserRole, ViewerContext } from "../common/visibility.js";
-import { deriveIdentity, deriveIdentityFromAccount, applyIdentity, GUEST_IDENTITY } from "./identity.js";
+import { deriveIdentity, applyIdentity, GUEST_IDENTITY } from "./identity.js";
 
 export interface AuthenticatedRequest extends Request {
     isAdmin?: boolean;
@@ -13,7 +13,6 @@ export interface AuthenticatedRequest extends Request {
     isActive?: boolean;
     userId?: number;
     context?: ViewerContext;
-    zenPubKey?: string;
 }
 
 /**
@@ -61,9 +60,9 @@ export function createAuthMiddleware(authService: AuthService) {
         const payload = await authService.verifyToken(token);
         if (!payload) return null;
         // A URL carries only a short url-scoped token (or a tc_ API token an app chose
-        // to put there), never the 7-day session; and a url token is not a session.
+        // to put there), never the 7-day session; and a scoped token (url, library) is not a session.
         if (fromQuery && !token.startsWith("tc_") && payload.scope !== "url") return null;
-        if (!fromQuery && payload.scope === "url") return null;
+        if (!fromQuery && payload.scope) return null;
         return payload;
     }
 
@@ -263,39 +262,5 @@ export function createAuthMiddleware(authService: AuthService) {
             next();
         },
 
-        /**
-         * Middleware that requires valid FID authentication (zen_pub key)
-         * Used for MCP server to authenticate via FID identity
-         */
-        async requireFidAuth(
-            req: AuthenticatedRequest,
-            res: Response,
-            next: NextFunction
-        ) {
-            // Check for FID auth header: "FID <zen_pub_key>"
-            const fidHeader = req.headers.authorization;
-            if (!fidHeader || !fidHeader.startsWith("FID ")) {
-                return res.status(401).json({ error: "FID authentication required" });
-            }
-
-            const zenPubKey = fidHeader.substring(4).trim();
-            if (!zenPubKey) {
-                return res.status(401).json({ error: "Invalid FID header" });
-            }
-
-            // Look up user by zen_pub key
-            const user = authService.getUserByZenPubKey?.(zenPubKey);
-            if (!user) {
-                return res.status(401).json({ error: "FID identity not found" });
-            }
-
-            if (!user.is_active) {
-                return res.status(403).json({ error: "Account is inactive" });
-            }
-
-            applyIdentity(req, deriveIdentityFromAccount(user as any, zenPubKey));
-
-            next();
-        },
     };
 }

@@ -6,7 +6,7 @@ This guide covers how to set up a local development environment for TuneCamp and
 
 - **Node.js**: v18 or higher
 - **FFmpeg**: Required for audio processing and waveform generation
-- **Native build toolchain**: Required to compile native modules (`better-sqlite3`, `node-datachannel`/`webtorrent`, …) when no prebuilt binary matches your platform. Install **Python 3**, **make**, and a **C/C++ compiler** (`gcc`/`g++` on Linux, the Xcode Command Line Tools on macOS, or the "Desktop development with C++" workload on Windows). **CMake** is also needed if `node-datachannel` has to build from source. On Debian/Ubuntu: `sudo apt install build-essential python3 cmake`. These are the same tools the Dockerfile installs (`python3 make g++`) for the image build, so the Docker path doesn't require them on the host.
+- **Native build toolchain**: Required to compile native modules (`better-sqlite3`, …) when no prebuilt binary matches your platform. Install **Python 3**, **make**, and a **C/C++ compiler** (`gcc`/`g++` on Linux, the Xcode Command Line Tools on macOS, or the "Desktop development with C++" workload on Windows). On Debian/Ubuntu: `sudo apt install build-essential python3`. These are the same tools the Dockerfile installs (`python3 make g++`) for the image build, so the Docker path doesn't require them on the host.
 - **SQLite3**: Optional — useful for manual database inspection
 
 ## Initial Setup
@@ -31,7 +31,7 @@ This guide covers how to set up a local development environment for TuneCamp and
 
 ## Running in Development
 
-You need two terminals running in parallel.
+You need three terminals running in parallel (two for backend-only work).
 
 **Terminal 1 — backend (TypeScript watch + CSS rebuild):**
 ```bash
@@ -56,14 +56,17 @@ The frontend dev server runs at `http://localhost:5173` and proxies API requests
 
 ## Running Tests
 
-The project uses **Jest** for the existing test suite. New modules should use **Vitest**.
+The backend uses **Jest** (`npm test` from the root) and the webapp uses **Vitest** (`npm --prefix webapp test`).
 
 ```bash
-# Run all tests
+# Run all backend tests
 npm test
 
-# Run a specific test file
-npm test src/server/auth.test.ts
+# Run a specific backend test file
+npm test src/server/routes/auth/__tests__/auth.test.ts
+
+# Run webapp tests
+npm --prefix webapp test
 ```
 
 Verify no TypeScript errors before opening a PR:
@@ -82,8 +85,10 @@ Several maintenance scripts are available under `src/tools/`:
 | `restore.ts` | `node dist/tools/restore.js ./backups/tunecamp-<date>.db --force` | Restores from a backup |
 | `generate-codes.ts` | — | Generates unlock codes for releases |
 | `relink-tracks.ts` | — | Updates audio file paths after moving the library |
-| `migrate-dedupe.js` | `npm run migrate:dedupe` | Removes duplicate tracks from the database |
-| `migrate-visibility.js` | `npm run migrate:visibility` | Bulk-updates visibility for albums and tracks |
+| `clean-folders.ts` | — | Cleans empty or orphaned folders in the music directory |
+| `fix-paths.ts` | — | Repairs malformed track file paths in the database |
+| `migrate-dedupe.ts` | `npm run migrate:dedupe` | Removes duplicate tracks from the database |
+| `migrate-visibility.ts` | `npm run migrate:visibility` | Bulk-updates visibility for albums and tracks |
 
 See [backup-migration.md](./backup-migration.md) for more detail on data maintenance.
 

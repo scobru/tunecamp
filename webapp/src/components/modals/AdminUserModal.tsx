@@ -201,15 +201,6 @@ export const AdminUserModal = ({
 					{dialogRef.current?.dataset.mode === "edit"
 						? "Edit User"
 						: "Add User"}
-					{user?.zenAuthMode && (
-						<span className="badge badge-xs ml-2">
-							{user.zenAuthMode === "zen"
-								? "FID-only"
-								: user.zenAuthMode === "hybrid"
-									? "Hybrid"
-									: "Local"}
-						</span>
-					)}
 				</h3>
 
 				<form onSubmit={handleSubmit} className="space-y-4">
@@ -230,12 +221,6 @@ export const AdminUserModal = ({
 						<label className="label">
 							<span className="label-text">
 								Password
-								{user?.zenAuthMode === "zen" &&
-									dialogRef.current?.dataset.mode === "edit" && (
-										<span className="opacity-50 text-xs font-normal ml-2">
-											(Reset password not available for FID-only accounts)
-										</span>
-									)}
 								{dialogRef.current?.dataset.mode === "edit" && (
 									<span className="opacity-50 text-xs font-normal ml-2">
 										(Leave blank to keep current)
@@ -243,20 +228,14 @@ export const AdminUserModal = ({
 								)}
 							</span>
 						</label>
-						{!isEditMode || user?.zenAuthMode !== "zen" ? (
-							<input
-								type="password"
-								className="input input-bordered w-full"
-								value={password}
-								onChange={(e) => setPassword(e.target.value)}
-								// Required only on create
-								required={dialogRef.current?.dataset.mode !== "edit"}
-							/>
-						) : (
-							<div className="text-xs opacity-60">
-								Password management disabled for FID-only accounts.
-							</div>
-						)}
+						<input
+							type="password"
+							className="input input-bordered w-full"
+							value={password}
+							onChange={(e) => setPassword(e.target.value)}
+							// Required only on create
+							required={dialogRef.current?.dataset.mode !== "edit"}
+						/>
 					</div>
 
 					<div className="form-control">

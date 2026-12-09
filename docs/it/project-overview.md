@@ -13,6 +13,7 @@ TuneCamp è una piattaforma musicale federata e self-hosted che combina un serve
 ## Caratteristiche Principali
 
 - **Radio**: una stazione HLS sempre attiva trasmessa a partire dalla libreria dell'istanza — gli amministratori possono combinare playlist personalizzate e mix dinamici per genere. Vedi [radio.md](./radio.md).
+- **AI Library Assistant**: assistente basato su tool calling OpenRouter in Admin → Maintenance e My Catalog che ispeziona la libreria, cerca tracklist ufficiali sui provider esterni e propone diff anteprima-e-applica. Vedi [ai-integrations.md](./ai-integrations.md).
 - **Accesso tramite IA (MCP)**: un server basato su Model Context Protocol che consente ai client IA (es. Claude Desktop) di effettuare ricerche nel catalogo e avviare azioni tramite un canale sicuro protetto da token. Vedi [mcp-setup-guide.md](./mcp-setup-guide.md).
 - **Pannello di Sistema Amministratore**: metriche in tempo reale di CPU/RAM/archiviazione/attività in background per rilevare eventuali perdite di memoria (memory leak). Vedi [monitoring.md](./monitoring.md).
 - **Estensibilità**: provider backend integrati (metadati, streaming, archiviazione, …) dietro registry per-provider. L'acquisizione (ricerca/download da sorgenti esterne) vive in Sidecamp, l'app desktop companion.
@@ -150,7 +151,7 @@ Catalogo dei principali componenti React dell'applicazione web (`webapp/src/`), 
 Qui sono raccolte le finestre di dialogo dell'applicazione. Le principali:
 
 - **Autenticazione e configurazione**: `AuthModal`, `SetupWizardModal`.
-- **Pubblicazione e import**: `UploadTracksModal`, `AdminReleaseModal`, `AdminTrackModal`, `AdminArtistModal`, `AdminAssetModal`, `BatchTrackEditModal`, `ArtistMetadataPickerModal`, `CreatePostModal`, `ImportBandcampReleaseModal`, `AddYouTubeTrackModal`.
+- **Pubblicazione e import**: `UploadTracksModal`, `AdminReleaseModal`, `AdminTrackModal`, `AdminArtistModal`, `AdminAssetModal`, `BatchTrackEditModal`, `CreatePostModal`, `ImportBandcampReleaseModal`, `AddYouTubeTrackModal`.
 - **Acquisto/Sblocco**: `CheckoutModal`, `UnlockModal`, `UnlockCodeManager`, `SubscriptionModal`.
 - **Playlist e tracce**: `CreateUserPlaylistModal`, `PlaylistModal`, `AddTrackToUserPlaylistModal`, `TrackPickerModal`.
 - **Moderazione**: `ReportReleaseModal` (segnala una release), `AdminUserModal`.
@@ -199,9 +200,8 @@ Lo stile grafico fa uso di fogli di stile CSS standard con variabili per il tema
 | ------ | ------------- |
 | [tunecamp](https://github.com/scobru/tunecamp) | Server principale + webapp |
 | [sidecamp](https://github.com/scobru/sidecamp) | App Desktop per Condivisione Peer, Soulseek e Torrents (monorepo npm-workspaces: Sidecamp + Sidecamp CLI) |
-| [fid](https://github.com/scobru/fid) | FID (Fediverse-ID) — protocollo identità e SSO auto-sovrano, chiavi Ed25519 |
 | [tunecamp-iris](https://github.com/scobru/tunecamp-iris) | Trasferimento file ottico air-gapped (fountain codes + WASM), standalone |
-| [tunecamp-website](https://github.com/scobru/tunecamp-website) | Landing page, directory community e portale identità FID globale |
+| [tunecamp-website](https://github.com/scobru/tunecamp-website) | Landing page, directory community e player della community |
 | [tunecamp-ecosystem](https://github.com/scobru/tunecamp-ecosystem) | Documento overview dell'ecosistema — cosa esiste, come dialogano i pezzi |
 
 ## Documentazione Correlata

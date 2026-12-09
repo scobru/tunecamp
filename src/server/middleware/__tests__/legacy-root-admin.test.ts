@@ -1,7 +1,7 @@
 import { jest, describe, test, expect } from '@jest/globals';
 import type { Response, NextFunction } from 'express';
 import { createAuthMiddleware, AuthenticatedRequest } from '../auth.js';
-import { deriveIdentity, deriveIdentityFromAccount } from '../identity.js';
+import { deriveIdentity } from '../identity.js';
 import type { AuthService, TokenPayload } from '../../modules/auth/auth.service.js';
 import { UserRole, VisibilityGuardian, Capability } from '../../common/visibility.js';
 
@@ -42,7 +42,6 @@ function makeAuthService(over: Partial<AuthService> & { payload?: TokenPayload |
         verifyToken: jest.fn(async (t: string) => (t === 'valid-token' ? payload : null)),
         getUserByUsername: jest.fn(() => undefined),
         getAdminById: jest.fn(() => undefined),
-        getUserByZenPubKey: jest.fn(() => undefined),
         isRootAdmin: jest.fn(() => false),
         ...over,
     } as unknown as AuthService;
@@ -84,13 +83,6 @@ describe('the primary admin whose stored role predates root_admin', () => {
         expect(next).toHaveBeenCalled();
         expect(res.statusCode).toBeUndefined();
         expect(req.role).toBe(UserRole.ROOT_ADMIN);
-    });
-
-    test('the same reconciliation applies to the FID path', () => {
-        const identity = deriveIdentityFromAccount(LEGACY_ROOT_ROW as any, 'zen-key');
-
-        expect(identity.role).toBe(UserRole.ROOT_ADMIN);
-        expect(VisibilityGuardian.can(identity.context, Capability.MANAGE_SYSTEM)).toBe(true);
     });
 
     /**

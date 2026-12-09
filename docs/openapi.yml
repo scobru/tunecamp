@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Tunecamp REST API
-  version: 2.0.0
+  version: 6.5.1
   description: |
     The Tunecamp API provides programmatic access to the platform's music library, artists, albums, tracks,
     releases, playlists, and administrative functions. It supports the decentralized music ecosystem via
@@ -14,7 +14,7 @@ info:
 
     ## Subsonic API
     For Subsonic/OpenSubsonic client compatibility, use the `/rest` endpoint.
-    See [SUBSONIC.md](./SUBSONIC.md) for the full endpoint reference.
+    See [subsonic.md](./subsonic.md) for the full endpoint reference.
 
 servers:
   - url: /api
@@ -1222,6 +1222,337 @@ paths:
         '200':
           description: Proxied resource.
 
+  # ── Session Auth Extensions ───────────────────────────────────────────────
+  /auth/url-token:
+    post:
+      summary: Issue Short-Lived URL Token
+      tags: [Authentication]
+      description: Issues a 10-minute URL-scoped token for `<audio>` streams, downloads, EventSource, and backups.
+      operationId: createUrlToken
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Short-lived URL token issued.
+        '401':
+          description: Not authenticated.
+
+  /auth/logout-all:
+    post:
+      summary: Sign Out Everywhere
+      tags: [Authentication]
+      description: Revokes all active sessions for the current account by incrementing `token_version`.
+      operationId: logoutAll
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: All sessions revoked.
+        '401':
+          description: Not authenticated.
+
+  /library/login:
+    post:
+      summary: Sign In for Library Sync
+      tags: [Library Sync]
+      description: 'Exchanges username and password for a library-scoped token (30 days) that opens only `/library/*`. `403` while the account has a default password.'
+      operationId: libraryLogin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        '200':
+          description: '`{ token, username }`.'
+        '401':
+          description: Invalid credentials.
+        '403':
+          description: Account still uses a default password.
+
+  /library/me:
+    get:
+      summary: Fetch Library Sync Records
+      tags: [Library Sync]
+      description: Records changed after `since`, tombstones included.
+      operationId: getLibrarySync
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: since
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: '`{ records: [{ bucket, id, d, at, del }] }`.'
+        '401':
+          description: Not signed in.
+    put:
+      summary: Upsert Library Sync Records
+      tags: [Library Sync]
+      description: Upserts up to 200 records (`favorites`, `albums`, `artists`, `playlists`, `shared`); last write wins by `at`.
+      operationId: putLibrarySync
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Records merged.
+        '400':
+          description: Invalid records.
+        '413':
+          description: Per-account storage limit reached.
+
+  /library/me/instance:
+    get:
+      summary: Account Snapshot for Import
+      tags: [Library Sync]
+      description: The account's public releases and playlists, starred items and followed artists on this instance, for the website player's import.
+      operationId: getLibraryInstanceSnapshot
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: '`{ publicProfile, publicReleases, publicPlaylists, publicLikes, publicArtists }`.'
+        '401':
+          description: Not signed in.
+
+  /library/shared/{username}/{id}:
+    get:
+      summary: Get Public Shared Playlist
+      tags: [Library Sync]
+      description: A playlist its owner published from the website player. Anonymous.
+      operationId: getSharedPlaylist
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: '`{ name, owner, items, at }`.'
+        '404':
+          description: Not found or unpublished.
+
+  # ── AI Library Assistant ────────────────────────────────────────────────────
+  /ai/status:
+    get:
+      summary: Get AI Assistant Status
+      tags: [AI]
+      description: Returns whether OpenRouter is configured and the active model ID.
+      operationId: getAiStatus
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: AI assistant configuration status.
+
+  /ai/chat:
+    post:
+      summary: Chat with AI Library Assistant
+      tags: [AI]
+      description: Runs a tool-calling assistant turn over the local library and external metadata providers, returning a message and staged diff proposals.
+      operationId: chatAiAssistant
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Assistant response and optional diff proposals.
+
+  /ai/apply:
+    post:
+      summary: Apply Staged AI Proposals
+      tags: [AI]
+      description: Applies user-confirmed track, album, artist, or admin system proposals from the AI Library Assistant.
+      operationId: applyAiProposals
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Proposals applied.
+
+  # ── Collab ──────────────────────────────────────────────────────────────────
+  /collab:
+    get:
+      summary: List Collab Projects
+      tags: [Collab]
+      description: Lists collaborative projects (`mine=true` scopes to the caller's own).
+      operationId: listCollabProjects
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: mine
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          description: List of collab projects.
+    post:
+      summary: Create Collab Project
+      tags: [Collab]
+      description: Creates a new collaborative project (requires publishing rights).
+      operationId: createCollabProject
+      security:
+        - bearerAuth: []
+      responses:
+        '201':
+          description: Project created.
+
+  /collab/{id}:
+    get:
+      summary: Get Collab Project Details
+      tags: [Collab]
+      description: Returns project metadata, version snapshots, and uploaded stems.
+      operationId: getCollabProject
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Collab project details.
+    delete:
+      summary: Delete Collab Project
+      tags: [Collab]
+      description: Deletes a collab project and its stems (owner only).
+      operationId: deleteCollabProject
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Project deleted.
+
+  /collab/{id}/versions:
+    post:
+      summary: Save Collab Version Snapshot
+      tags: [Collab]
+      description: Appends an immutable version snapshot (`state`, optional `note`) to a collab project.
+      operationId: createCollabVersion
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '201':
+          description: Version snapshot saved.
+
+  /collab/{id}/stems:
+    post:
+      summary: Upload Collab Stem
+      tags: [Collab]
+      description: Uploads an audio stem (`multipart/form-data`) to a collab project.
+      operationId: uploadCollabStem
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '201':
+          description: Stem uploaded.
+
+  /collab/{id}/stems/{stemId}/download:
+    get:
+      summary: Download Collab Stem
+      tags: [Collab]
+      description: Streams or downloads a stem's audio file.
+      operationId: downloadCollabStem
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: stemId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Stem audio stream.
+
+  /collab/{id}/stems/{stemId}:
+    delete:
+      summary: Delete Collab Stem
+      tags: [Collab]
+      description: Deletes an uploaded stem (stem author or project owner).
+      operationId: deleteCollabStem
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: stemId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Stem deleted.
+
+  # ── Model Context Protocol (MCP) ────────────────────────────────────────────
+  /mcp/sse:
+    get:
+      summary: Open MCP SSE Stream
+      tags: [MCP]
+      description: Opens the Server-Sent Events channel for external AI clients (`Bearer tc_...` API token or session JWT).
+      operationId: openMcpSse
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: SSE stream established.
+
+  /mcp/message:
+    post:
+      summary: Send MCP JSON-RPC Message
+      tags: [MCP]
+      description: Handles a JSON-RPC request for an active MCP SSE session.
+      operationId: postMcpMessage
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: JSON-RPC message accepted.
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1394,8 +1725,6 @@ components:
         visibility:
           type: string
           enum: [public, private, unlisted]
-        published_to_gundb:
-          type: boolean
         published_to_ap:
           type: boolean
         price:

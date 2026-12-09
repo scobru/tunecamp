@@ -21,7 +21,6 @@ describe("Auth Routes", () => {
 			getUserByUsername: jest.fn(),
 			getUserProfile: jest.fn().mockReturnValue(null),
 			updateUserProfile: jest.fn(),
-			getZenAvatar: jest.fn().mockReturnValue(null),
 		};
 
 		mockAuthMiddleware = {
@@ -101,7 +100,7 @@ describe("Auth Routes", () => {
 			const res = await request(app).post("/api/auth/login").send({});
 
 			expect(res.status).toBe(400);
-			expect(res.body.error).toBe("Password or ZK signature required");
+			expect(res.body.error).toBe("Password required");
 		});
 
 		test("returns 400 if it is first run and no accounts are set up", async () => {
@@ -432,7 +431,6 @@ describe("Auth Routes", () => {
 				"CuratorPass123!",
 				null,
 				1024,
-				undefined,
 				UserRole.SUPER_USER,
 			);
 			const curatorId = curatorResult.id;
@@ -485,76 +483,4 @@ describe("Auth Routes", () => {
 		}, 30000);
 	});
 
-	describe("POST /api/auth/login (zen_auth_mode)", () => {
-		test("returns zenAuthMode on successful password login", async () => {
-			mockAuthService.authenticateUser.mockResolvedValue({
-				success: true,
-				isAdmin: false,
-				artistId: null,
-				role: UserRole.NORMAL_USER,
-				isActive: true,
-				id: 2,
-				tokenVersion: 0,
-				zenAuthMode: "hybrid",
-			});
-			mockAuthService.isRootAdmin.mockReturnValue(false);
-			mockAuthService.isDefaultPassword.mockResolvedValue(false);
-			mockAuthService.getUserByUsername.mockReturnValue({
-				zen_auth_mode: "hybrid",
-			});
-
-			const res = await request(app)
-				.post("/api/auth/login")
-				.send({ username: "alice", password: "Password123!" });
-
-			expect(res.status).toBe(200);
-			expect(res.body.zenAuthMode).toBe("hybrid");
-		});
-
-		test("rejects password login for ZEN-only account when password is provided", async () => {
-			mockAuthService.authenticateUser.mockResolvedValue({
-				success: false,
-				zenAuthMode: "zen",
-			});
-
-			const res = await request(app)
-				.post("/api/auth/login")
-				.send({ username: "zenuser", password: "Password123!" });
-
-			expect(res.status).toBe(401);
-		});
-	});
-
-	describe("GET /api/auth/status (zen_auth_mode)", () => {
-		test("returns zenAuthMode in status response", async () => {
-			const authApp = express();
-			authApp.use(express.json());
-			authApp.use((req: any, res, next) => {
-				req.username = "testuser";
-				req.role = UserRole.NORMAL_USER;
-				req.artistId = 5;
-				req.userId = 10;
-				req.isActive = true;
-				next();
-			});
-			authApp.use(
-				"/api/auth",
-				createAuthRoutes({
-					authService: {
-						...mockAuthService,
-						getUserByUsername: () => ({ zen_auth_mode: "hybrid" }),
-					} as any,
-					authMiddleware: mockAuthMiddleware,
-				} as any),
-			);
-
-			mockAuthService.isFirstRun.mockReturnValue(false);
-			mockAuthService.isDefaultPassword.mockResolvedValue(false);
-
-			const res = await request(authApp).get("/api/auth/status");
-
-			expect(res.status).toBe(200);
-			expect(res.body.zenAuthMode).toBe("hybrid");
-		});
-	});
 });

@@ -13,7 +13,7 @@ Sequential I/O where concurrency is trivial (per-file `await` in `for` loops), m
 ## tunecamp (backend Node + SQLite, webapp React/Vite)
 
 ### High
-- [ ] `src/server/modules/subsonic/subsonic.service.ts:186` `getAlbumList()` — unbounded JOIN+GROUP BY over all albums, sort/paginate done in JS on every request. Fix: `LIMIT/OFFSET` in SQL or TTL cache.
+- [x] `src/server/modules/subsonic/subsonic.service.ts:186` `getAlbumList()` — unbounded JOIN+GROUP BY over all albums, sort/paginate done in JS on every request. Fixed: SQL `ORDER BY` + `LIMIT/OFFSET` pagination (capped at 500).
 - [x] `src/server/modules/subsonic/subsonic.service.ts:75-76` `formatAlbum()` — N+1: `isStarred()`/`getItemRating()` per album row, no bulk prefetch (tracks already do this via `formatTracksBulk`). Fixed: `formatAlbumsBulk` prefetches starred `Set` + ratings `Map`.
 - [x] `src/server/modules/subsonic/subsonic.service.ts:80-90` `formatArtist()` — same N+1, doubled (starred + rating), zero bulk prefetch. Fixed: added `formatArtistsBulk` with prefetched maps; `getIndexes`/`search`/`getStarred` now call it instead of looping `formatArtist`.
 - [ ] `src/server/modules/subsonic/subsonic.service.ts:198-204` `search()` — per-album `db.getTracks()` call just to compute songCount/duration. Fix: aggregate query (JOIN+GROUP BY).
@@ -68,7 +68,7 @@ Sequential I/O where concurrency is trivial (per-file `await` in `for` loops), m
 
 ---
 
-## graphofone (Electron app)
+## graphofone (archived — retired from the TuneCamp ecosystem)
 
 ### High
 - [x] `electron/library.ts:174-180` + `src/App.tsx:90` — `saveLibrary()` rewrites entire library JSON to disk per track analyzed in loop = O(n²) I/O. Fixed: added `updateTrackMetaBatch()` (library.ts), wired IPC (main.ts/preload.ts/env.d.ts), `handleAnalyze` now accumulates updates and flushes once.

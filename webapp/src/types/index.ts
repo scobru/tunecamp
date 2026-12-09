@@ -226,8 +226,6 @@ export interface User {
 	alias?: string | null;
 	avatar?: string | null;
 	email?: string | null;
-	zenAuthMode?: "local" | "hybrid" | "zen";
-	zenPub?: string | null;
 }
 
 export interface AuthStatus {

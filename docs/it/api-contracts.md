@@ -29,6 +29,18 @@ Gli URL che il browser carica da solo (stream `<audio>`, link di download, l'Eve
 | `POST` | `/api/auth/password` | Cambia la propria password. Chiude tutte le altre sessioni e restituisce un token nuovo |
 | `POST` | `/api/auth/logout-all` | Chiude tutte le sessioni dell'account, su tutti i dispositivi |
 
+
+### Sync libreria (`/api/library`)
+
+La libreria cross-device del player del sito. CORS aperto per richieste senza cookie; la credenziale è il bearer token.
+
+| Metodo | Path | Descrizione |
+| --- | --- | --- |
+| `POST` | `/api/library/login` | `{ username, password }` → `{ token, username }`. Token con `scope: "library"`, dura 30 giorni, apre solo queste route. `403` finché l'account ha una password di default. 20 tentativi / 15 min per IP |
+| `GET` | `/api/library/me?since=<ms>` | Record cambiati dopo `since` (tombstone incluse). `Authorization: Bearer <token library o di sessione>` |
+| `PUT` | `/api/library/me` | `{ records: [{ bucket, id, d, at, del }] }`; vince l'ultima scrittura per `at`. Bucket: `favorites`, `albums`, `artists`, `playlists`, `shared`. Limiti: 200 record/richiesta, 64 KB/record, 5000 record e 8 MB per account (`413`) |
+| `GET` | `/api/library/shared/:username/:id` | Una playlist pubblicata dal proprietario, `{ name, owner, items, at }`. Anonimo |
+
 ### Catalogo Musicale (`/api/catalog`, `/api/tracks`, `/api/albums`)
 
 | Metodo | Percorso | Descrizione |
@@ -105,6 +117,16 @@ Tutte le route richiedono l'autenticazione. Vedi [COLLAB.md](COLLAB.md) per la d
 | `POST` | `/api/payments/verify` | Verifica una transazione on-chain (ETH/USDC) su Base |
 | `GET`  | `/api/payments/download/:trackId?code=...` | Scarica una traccia acquistata tramite codice di sblocco |
 | `GET`  | `/api/payments/rate/USD` | Tasso di cambio corrente ETH/USD |
+
+### AI Library Assistant (`/api/ai`)
+
+Richiede una sessione autenticata (`requireUser`). Vedi [ai-integrations.md](./ai-integrations.md).
+
+| Metodo | Percorso | Descrizione |
+|--------|----------|-------------|
+| `GET`  | `/api/ai/status` | Verifica se OpenRouter è configurato e restituisce l'ID del modello attivo |
+| `POST` | `/api/ai/chat` | Esegue un turno dell'assistente con tool calling (`messages`, `context` opzionale) e restituisce `proposals` in anteprima |
+| `POST` | `/api/ai/apply` | Applica le proposte selezionate su tracce, album, artisti o azioni di sistema e sincronizza i tag dei file |
 
 ### Metadati e Ricerca Esterna (`/api/metadata`)
 

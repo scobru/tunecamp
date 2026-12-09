@@ -2,7 +2,7 @@
 
 **Goal:** Ship TuneCamp with full UI support for at least **two languages — English (`en`) and Italian (`it`)** — with an architecture that lets us add more locales later without touching component code.
 
-**Status:** Proposed
+**Status:** Implemented (historical plan — `react-i18next` and `webapp/src/i18n/locales/{en,it}/` are active; retained as reference and remaining backlog)
 **Owner:** _TBD_
 **Target:** 3 sprints (~6 weeks, 1 dev part-time)
 

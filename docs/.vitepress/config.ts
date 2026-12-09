@@ -101,7 +101,6 @@ export default defineConfig({
 					{
 						text: "🔌 Integrations",
 						items: [
-							{ text: "FID Identity & Passports", link: "/FID-IDENTITY" },
 							{ text: "AI Integrations", link: "/ai-integrations" },
 							{ text: "Smart Contracts", link: "/smart-contracts" },
 							{ text: "Telegram Bot", link: "/telegram" },
@@ -132,7 +131,7 @@ export default defineConfig({
 				},
 
 				editLink: {
-					pattern: "https://github.com/scobru/tunecamp/edit/main/docs/:path",
+					pattern: "https://github.com/scobru/tunecamp/edit/dev/docs/:path",
 					text: "Edit this page on GitHub",
 				},
 			},
@@ -211,7 +210,6 @@ export default defineConfig({
 					{
 						text: "🔌 Integrazioni",
 						items: [
-							{ text: "Identità FID & Passaporti", link: "/it/FID-IDENTITY" },
 							{ text: "Integrazioni AI", link: "/it/ai-integrations" },
 							{ text: "Smart Contracts", link: "/it/smart-contracts" },
 							{ text: "Bot Telegram", link: "/it/telegram" },
@@ -245,7 +243,7 @@ export default defineConfig({
 				},
 
 				editLink: {
-					pattern: "https://github.com/scobru/tunecamp/edit/main/docs/:path",
+					pattern: "https://github.com/scobru/tunecamp/edit/dev/docs/:path",
 					text: "Modifica questa pagina su GitHub",
 				},
 			},

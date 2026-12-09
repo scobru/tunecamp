@@ -148,6 +148,17 @@ function sanitizeImageExt(urlStr: string): string {
 async function downloadImageSafely(url: string, dest: string): Promise<boolean> {
     if (!(await isSafeUrl(url))) return false;
 
+    const IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+    const MAGIC_BYTES: [string, number[]][] = [
+        ["image/jpeg", [0xFF, 0xD8, 0xFF]],
+        ["image/png", [0x89, 0x50, 0x4E, 0x47]],
+        ["image/webp", [0x52, 0x49, 0x46, 0x46]],
+        ["image/gif", [0x47, 0x49, 0x46, 0x38]],
+    ];
+    function hasImageMagicBytes(buf: Buffer): boolean {
+        return MAGIC_BYTES.some(([_, bytes]) => bytes.every((b, i) => buf[i] === b));
+    }
+
     let currentUrl = url;
     let response: any = null;
 
@@ -169,11 +180,23 @@ async function downloadImageSafely(url: string, dest: string): Promise<boolean> 
     }
 
     if (response && response.ok) {
-        if (Number(response.headers.get("content-length") || 0) > 10 * 1024 * 1024) {
+        // Reject non-image MIME types up front
+        const contentType = response.headers.get("content-type")?.split(";")[0]?.trim()?.toLowerCase() || "";
+        if (contentType && !IMAGE_MIMES.has(contentType)) {
+            await drainResponse(response);
+            return false;
+        }
+        // Content-Length hint, but never trust it alone
+        const hintedSize = Number(response.headers.get("content-length") || 0);
+        if (hintedSize > 10 * 1024 * 1024) {
             await drainResponse(response);
             return false;
         }
         const buffer = Buffer.from(await response.arrayBuffer());
+        // Hard cap on the actual bytes buffered
+        if (buffer.length > 10 * 1024 * 1024) return false;
+        // Verify magic bytes match an image format
+        if (!hasImageMagicBytes(buffer)) return false;
         await fs.writeFile(dest, buffer);
         return true;
     } else if (response) {
@@ -197,7 +220,11 @@ export class AssistantService {
 
     private canAccessTrack(caller: AssistantCaller, track: Track): boolean {
         if (caller.isAdmin) return true;
+        // Caller owns it: always allowed
         if (track.owner_id != null && track.owner_id === caller.userId) return true;
+        // Explicitly owned by someone else: deny even if artist matches
+        if (track.owner_id != null && track.owner_id != caller.userId) return false;
+        // No owner (public/shared): allow access via artist link
         if (caller.artistId != null && track.artist_id === caller.artistId) return true;
         return false;
     }
