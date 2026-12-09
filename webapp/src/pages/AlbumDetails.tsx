@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import API from "../services/api";
-import { Share2, Play, Heart, Download, Unlock, ExternalLink, CheckCircle2, Wallet, Copyright, Mic, ListPlus, ListMusic, MoreVertical, Flag, X, Sparkles } from "lucide-react";
+import { Share2, Play, Heart, Download, Unlock, ExternalLink, CheckCircle2, Wallet, Copyright, Mic, ListPlus, ListMusic, MoreVertical, Flag, X, Sparkles, Upload } from "lucide-react";
 
 import { useParams, useSearchParams, Link } from "react-router-dom";
 import { usePlayerStore } from "../stores/usePlayerStore";
@@ -205,6 +205,15 @@ const AlbumDetails = () => {
       navigator.clipboard.writeText(url);
       notify.success("Link copied to clipboard!");
     }
+  };
+
+  // A 10-minute link the owner pastes into FreeTunes' publish page (or opens to get the ZIP).
+  const handleExportFreeTunes = () => {
+    const token = API.getUrlToken();
+    if (!token) return notify.error("Session not ready yet, try again in a moment.");
+    const url = `${window.location.origin}/api/albums/${album.id}/download?for=freetunes&token=${encodeURIComponent(token)}`;
+    navigator.clipboard.writeText(url);
+    notify.success("FreeTunes link copied (valid 10 minutes). Paste it in FreeTunes → Publish, or open it to download the ZIP.");
   };
 
   const handleShareTrack = (track: any) => {
@@ -461,6 +470,17 @@ const AlbumDetails = () => {
               >
                 <Share2 size={24} className="opacity-60" />
               </button>
+
+              {canEditGenre && (
+                <button
+                  className="btn btn-lg btn-square rounded-2xl border border-base-content/5 hover:bg-base-content/5 hover:border-base-content/10 transition-all tooltip tooltip-top"
+                  onClick={handleExportFreeTunes}
+                  data-tip="Export to FreeTunes"
+                  title="Export to FreeTunes"
+                >
+                  <Upload size={24} className="opacity-60" />
+                </button>
+              )}
 
               <button
                 className="btn btn-lg btn-square rounded-2xl border border-base-content/5 hover:bg-base-content/5 hover:border-base-content/10 transition-all tooltip tooltip-top"

@@ -329,6 +329,10 @@ export function createAlbumsRoutes(container: ServiceContainer): Router {
         if (!isAdmin && !isOwner) {
             if (!isRelease || album.visibility === 'private') throw new ForbiddenError("Access denied");
         }
+        // ?for=freetunes: the artist's own copy to republish on FreeTunes (numbered files + cover.*).
+        // FreeTunes is public and permanent, so only the owner or an admin gets it.
+        const forFreeTunes = req.query.for === "freetunes";
+        if (forFreeTunes && !isAdmin && !isOwner) throw new ForbiddenError("Only the owner can export this album to FreeTunes");
 
         const decision = canDownloadAlbum(
             album,
@@ -360,8 +364,15 @@ export function createAlbumsRoutes(container: ServiceContainer): Router {
         for (const track of tracks) {
             if (track.file_path) {
                 const trackPath = path.join(musicDir, track.file_path);
-                archive.file(trackPath, { name: path.basename(trackPath) });
+                const base = path.basename(trackPath);
+                // FreeTunes orders untagged files by name, so prefix the track number.
+                const name = forFreeTunes && track.track_num ? `${String(track.track_num).padStart(2, "0")} - ${base}` : base;
+                archive.file(trackPath, { name });
             }
+        }
+        if (forFreeTunes && album.cover_path && !album.cover_path.startsWith("http")) {
+            const coverPath = path.join(musicDir, album.cover_path);
+            if (await fs.pathExists(coverPath)) archive.file(coverPath, { name: `cover${path.extname(coverPath)}` });
         }
         await archive.finalize();
     }));
