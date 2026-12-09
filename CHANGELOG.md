@@ -10,6 +10,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **`GET /api/releases` returned `null`.** A botched merge in the AI security fix dropped the anonymous branch and the final response, and left a duplicate starred-releases loop that re-added private releases the visibility check had filtered out. Restored the intended logic.
+- **CI `npm ci` failed on Node 22.** `package-lock.json` regenerated with npm 10 (npm 12 omitted `@types/react` under `@docsearch/js` and `@types/prop-types`).
 - **Listeners could not favorite artists shown in the Artists list.** `POST /api/artists/:id/star` required both public artist visibility and a formal release; it now accepts the same artists the list shows (public/unlisted, or any public release, album or track).
 
 ### Added
