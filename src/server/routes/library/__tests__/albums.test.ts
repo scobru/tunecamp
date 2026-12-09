@@ -218,6 +218,35 @@ describe('Albums Routes - Cache Optimization', () => {
         });
     });
 
+    describe('GET /albums/:id/download?for=freetunes', () => {
+        const free = { id: 1, title: 'Free', slug: 'free', download: 'free', price: 0, visibility: 'public', is_release: 1, owner_id: 9 };
+
+        test('403s anyone but the owner', async () => {
+            (app as any).testAuth = { isAdmin: false, isSuperUser: false, userId: 42, role: 'user' };
+            (mockDatabase.getAlbum as jest.Mock).mockReturnValue(free);
+
+            const response = await request(app).get('/albums/1/download?for=freetunes');
+
+            expect(response.status).toBe(403);
+            expect(mockDatabase.getTracksByAlbum).not.toHaveBeenCalled();
+        });
+
+        test('the owner gets numbered tracks and the cover', async () => {
+            (app as any).testAuth = { isAdmin: false, isSuperUser: false, userId: 9, role: 'user' };
+            await fs.writeFile(path.join(tempMusicDir, 'song.mp3'), 'mp3');
+            (mockDatabase.getAlbum as jest.Mock).mockReturnValue({ ...free, cover_path: 'cover.jpg' });
+            (mockDatabase.getTracksByAlbum as jest.Mock).mockReturnValue([{ id: 1, title: 'Song', track_num: 3, file_path: 'song.mp3' }]);
+
+            const response = await request(app).get('/albums/1/download?for=freetunes').buffer(true)
+                .parse((res, cb) => { const b: Buffer[] = []; res.on('data', (c: Buffer) => b.push(c)); res.on('end', () => cb(null, Buffer.concat(b))); });
+
+            expect(response.status).toBe(200);
+            const names = (response.body as Buffer).toString('latin1');
+            expect(names).toContain('03 - song.mp3');
+            expect(names).toContain('cover.jpg');
+        });
+    });
+
     describe('Metadata Search & Matching', () => {
         test('GET /albums/search-metadata calls metadataService.searchRelease', async () => {
             const response = await request(app)
