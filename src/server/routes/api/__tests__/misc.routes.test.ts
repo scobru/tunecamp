@@ -163,18 +163,18 @@ describe("Misc API Routes", () => {
             expect(res.header.location).toBe("/artists/scobru");
         });
 
-        it("redirects artist/:slug to hash router", async () => {
+        it("redirects artist/:slug to the artist page", async () => {
             mockContainer.library.getArtistBySlug.mockReturnValue({ id: 1, slug: "scobru" });
             const res = await request(app).get("/artist/scobru");
             expect(res.status).toBe(302);
-            expect(res.header.location).toBe("/#/artist/scobru");
+            expect(res.header.location).toBe("/artists/scobru");
         });
 
         it("redirects note/release/:slug to album", async () => {
             mockContainer.library.getAlbumBySlug.mockReturnValue({ id: 1, slug: "my-album" });
             const res = await request(app).get("/note/release/my-album");
             expect(res.status).toBe(302);
-            expect(res.header.location).toBe("/#/album/my-album");
+            expect(res.header.location).toBe("/releases/my-album");
         });
 
         it("returns 404 for missing release note", async () => {
