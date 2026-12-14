@@ -205,13 +205,13 @@ export function createMiscRoutes(container: ServiceContainer): Router {
     router.get("/artist/:slug", (req, res) => {
         const { slug } = req.params;
         const artist = library.getArtistBySlug(slug);
-        res.redirect(artist ? `/#/artist/${artist.slug}` : "/");
+        res.redirect(artist ? `/artists/${artist.slug}` : "/");
     });
 
     router.get("/note/release/:slug", (req, res) => {
         const { slug } = req.params;
         const album = library.getAlbumBySlug(slug);
-        if (album) res.redirect(`/#/album/${album.slug}`);
+        if (album) res.redirect(`/releases/${album.slug}`);
         else res.status(404).send("Release not found");
     });
 
@@ -360,11 +360,11 @@ export function createMiscRoutes(container: ServiceContainer): Router {
 
         for (const track of sortedTracks) {
             // Resolve link: if track belongs to an album/release, link to it. Else, artist slug.
-            let link = `${publicUrl}/#/artist/${track.artistSlug || 'unknown'}`;
+            let link = `${publicUrl}/artists/${track.artistSlug || 'unknown'}`;
             if (track.album_id) {
                 const album = library.getAlbum(track.album_id);
                 if (album && album.slug) {
-                    link = `${publicUrl}/#/album/${album.slug}`;
+                    link = `${publicUrl}/releases/${album.slug}`;
                 }
             }
 
