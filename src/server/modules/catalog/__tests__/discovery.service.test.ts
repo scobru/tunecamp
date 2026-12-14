@@ -74,6 +74,21 @@ describe('DiscoveryService.getFederationCatalog track fallback', () => {
         expect(releases[0].tracks[0].title).toBe('Track A');
     });
 
+    test('release tracks carry the release licence; unset licence is null', () => {
+        (mockDb.getReleases as jest.Mock).mockReturnValue([
+            { id: 7, title: 'CC Release', visibility: 'public', license: 'cc-by-sa' },
+            { id: 8, title: 'Old Release', visibility: 'public' },
+        ]);
+        (mockDb.getReleaseTracks as jest.Mock).mockReturnValue([{ id: 10, title: 'Track A' }]);
+
+        const { releases } = service.getFederationCatalog(false);
+
+        expect(releases[0].license).toBe('cc-by-sa');
+        expect(releases[0].tracks[0].license).toBe('cc-by-sa');
+        expect(releases[1].license).toBeNull();
+        expect(releases[1].tracks[0].license).toBeNull();
+    });
+
     test('release tracks inherit a cover URL so they fall back to the album art', () => {
         (mockDb.getReleases as jest.Mock).mockReturnValue([{ id: 7, title: 'Formal Release', visibility: 'public' }]);
         (mockDb.getReleaseTracks as jest.Mock).mockReturnValue([
