@@ -107,8 +107,11 @@ export class DiscoveryService {
         };
         for (const release of releases as any[]) {
             release.downloadable = isPubliclyDownloadableAlbum(release, lookups);
+            release.license = release.license || null;
             for (const track of release.tracks || []) {
                 track.downloadable = isPubliclyDownloadableTrack(track, release, lookups);
+                // Tracks have no licence of their own: they are published under the release's.
+                track.license = release.license;
             }
         }
 
