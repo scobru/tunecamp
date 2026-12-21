@@ -112,7 +112,7 @@ async function resolveUniqueDestPath(destDir: string, originalFilename: string):
 
 export function createMcpServer(
     container: ServiceContainer,
-    getSessionUser: () => McpSessionUser | null = () => null
+    getSessionUser: () => McpSessionUser | null
 ): Server {
     const { library, database, scannerService, config } = container;
 
@@ -280,6 +280,9 @@ export function createMcpServer(
     // Register CallTool request handler
     mcpServer.setRequestHandler(CallToolRequestSchema, async (request) => {
         const { name, arguments: args } = request.params;
+        if (!getSessionUser()?.username) {
+            throw new McpError(ErrorCode.InvalidRequest, "Authentication required");
+        }
 
         try {
             switch (name) {
@@ -689,46 +692,48 @@ export function createMcpServer(
 export function createMcpRoutes(container: ServiceContainer): Router {
     const router = Router();
 
-    // Active SSE transport sessions
-    let sseTransport: SSEServerTransport | null = null;
-    let currentSessionUser: McpSessionUser | null = null;
-
-    const mcpServer = createMcpServer(container, () => currentSessionUser);
+    // One MCP server + transport per SSE connection, so each client keeps its own user
+    const sessions = new Map<string, { transport: SSEServerTransport; user: McpSessionUser }>();
 
     // Establish the SSE connection channel
     router.get("/sse", (req: AuthenticatedRequest, res) => {
         console.log(`🔌 [MCP] SSE client connection opened for user ${req.username}`);
-        
-        currentSessionUser = {
+
+        const user: McpSessionUser = {
             username: req.username,
             userId: req.userId,
             isAdmin: req.isAdmin,
             isSuperUser: req.isSuperUser,
             isActive: req.isActive,
         };
-        sseTransport = new SSEServerTransport("/api/mcp/message", res);
-        
-        mcpServer.connect(sseTransport).catch(err => {
+        const transport = new SSEServerTransport("/api/mcp/message", res);
+        sessions.set(transport.sessionId, { transport, user });
+
+        createMcpServer(container, () => user).connect(transport).catch(err => {
             console.error("[MCP] Connection error:", err);
         });
 
         // Clean up session reference when the request finishes
         res.on("close", () => {
             console.log(`🔌 [MCP] SSE connection closed for user ${req.username}`);
-            sseTransport = null;
-            currentSessionUser = null;
+            sessions.delete(transport.sessionId);
         });
     });
 
     // Client posts messages to the server through this channel
     router.post("/message", async (req: AuthenticatedRequest, res) => {
-        if (!sseTransport) {
+        const session = sessions.get(String(req.query.sessionId || ""));
+        if (!session) {
             res.status(400).json({ error: "No active MCP SSE session found. Connect to /sse first." });
+            return;
+        }
+        if (session.user.username !== req.username) {
+            res.status(403).json({ error: "MCP session belongs to another user" });
             return;
         }
 
         try {
-            await sseTransport.handlePostMessage(req, res);
+            await session.transport.handlePostMessage(req, res);
         } catch (error) {
             console.error("[MCP] Message handling failed:", error);
             if (!res.headersSent) {
