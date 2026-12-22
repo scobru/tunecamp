@@ -7,7 +7,7 @@ Express/TypeScript server: local music library, ActivityPub federation, HTTP-gos
 ## Ownership
 
 - `core/` — SQLite database layer (`database.ts`)
-- `modules/` — feature modules: `network/` (federated discovery), `fedify/` + `activitypub/` (federation), `catalog/` (scanner + metadata), `auth/` (JWT/bcrypt/RBAC), `ai/` (AI Library Assistant), `board/` + `live/` + `radio/` (community & streaming), `media/` + `streaming/` + `waveform/` (audio processing), `peer/` (Sidecamp tunnel), `publishing/` (blockchain), `scrobble/`, `storage/`, `subsonic/`, `workers/`
+- `modules/` — feature modules: `network/` (federated discovery), `fedify/` + `activitypub/` (federation), `catalog/` (scanner + metadata), `auth/` (JWT/bcrypt/RBAC), `ai/` (AI Library Assistant), `board/` + `live/` + `radio/` (community & streaming), `media/` + `streaming/` + `waveform/` (audio processing), `publishing/` (blockchain), `scrobble/`, `storage/`, `subsonic/`, `workers/`
 - `middleware/`, `routes/` — REST API (`/api/*`, `/rest` Subsonic-compat, `/health`)
 - `plugins/`, `providers/`, `repositories/` — extensibility points and data access
 - `../tools/` — one-off maintenance scripts (`src/tools/`: backup, migrate, relink)

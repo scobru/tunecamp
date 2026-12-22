@@ -76,7 +76,7 @@ export default defineConfig({
 						text: "🛠️ Administrator Guide",
 						items: [
 							{ text: "Federation (ActivityPub)", link: "/FEDERATION" },
-							{ text: "Peer Sharing", link: "/sidecamp" },
+							{ text: "Sidecamp", link: "/sidecamp" },
 							{ text: "Monitoring & Alerting", link: "/monitoring" },
 							{ text: "Scaling", link: "/scaling" },
 							{ text: "MCP Setup", link: "/mcp-setup-guide" },
@@ -182,7 +182,7 @@ export default defineConfig({
 						text: "🛠️ Guida Amministratore",
 						items: [
 							{ text: "Federazione (ActivityPub)", link: "/it/FEDERATION" },
-							{ text: "Peer Sharing", link: "/it/sidecamp" },
+							{ text: "Sidecamp", link: "/it/sidecamp" },
 							{ text: "Monitoraggio e Allarmi", link: "/it/monitoring" },
 							{ text: "Scalabilità", link: "/it/scaling" },
 							{ text: "Configurazione MCP", link: "/it/mcp-setup-guide" },

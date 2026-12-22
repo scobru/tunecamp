@@ -168,7 +168,7 @@ const PRESETS: Record<string, ProfilePreset> = {
   listeningRoom: {
     id: "listeningRoom",
     name: "Listening Room",
-    description: "A shared record player. Everything else is off: people listen to your library together and connect their own Sidecamp folders.",
+    description: "A shared record player. Everything else is off: people listen to your library together.",
     gradient: "from-rose-500/20 to-red-500/20 border-rose-500/30 hover:border-rose-500/60",
     icon: MessageCircle,
     flags: {
@@ -183,10 +183,10 @@ const PRESETS: Record<string, ProfilePreset> = {
       mode: "community"
     },
     taglineTemplate: "[Room Name] — Listening Room",
-    descTemplate: "A small room for listening together. Play from the shared library and bring your own.",
+    descTemplate: "A small room for listening together. Play from the shared library.",
     nextSteps: [
       "Open registrations so people can join the room",
-      "Point Sidecamp at this instance to share a private folder with the room",
+      "Upload the music you want to play in the room",
       "Turn the board on in Admin Settings if you want a threaded place to talk"
     ]
   }

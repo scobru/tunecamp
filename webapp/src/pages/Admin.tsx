@@ -22,7 +22,6 @@ import { StoragePanel } from "../components/admin/StoragePanel";
 import { SystemPanel } from "../components/admin/SystemPanel";
 import { AdminAssetsList } from "../components/admin/AdminAssetsList";
 import { AdminRadioPanel } from "../components/admin/AdminRadioPanel";
-import { PeerSessionsPanel } from "../components/admin/PeerSessionsPanel";
 import { AdminReportsPanel } from "../components/admin/AdminReportsPanel";
 
 const Admin = () => {
@@ -47,7 +46,6 @@ const Admin = () => {
     | "system"
     | "store"
     | "radio"
-    | "peers"
     | "lab"
     | "reports"
     | "setup"
@@ -270,15 +268,6 @@ const Admin = () => {
             Radio
           </a>
         )}
-        {(isRootAdmin || isManager) && (
-          <a
-            role="tab"
-            className={`tab ${activeTab === "peers" ? "tab-active" : ""}`}
-            onClick={() => setActiveTab("peers")}
-          >
-            Peer Sessions
-          </a>
-        )}
       </div>
 
       <div className="bg-base-100 p-4 sm:p-6 rounded-b-box border-x border-b border-base-300 min-h-[400px] glass-effect overflow-x-hidden">
@@ -335,7 +324,6 @@ const Admin = () => {
         {activeTab === "system" && isRootAdmin && <SystemPanel />}
         {activeTab === "store" && <AdminAssetsList />}
         {activeTab === "radio" && (isRootAdmin || isManager) && <AdminRadioPanel />}
-        {activeTab === "peers" && (isRootAdmin || isManager) && <PeerSessionsPanel />}
       </div>
 
       <AdminUserModal

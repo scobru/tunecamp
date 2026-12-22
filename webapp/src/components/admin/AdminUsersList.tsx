@@ -142,7 +142,6 @@ export const AdminUsersList = () => {
 						<th>Username</th>
 						<th>Role</th>
 						<th>Linked Artist</th>
-						<th>Peer Sharing</th>
 						<th>Created</th>
 						<th>Actions</th>
 					</tr>
@@ -221,39 +220,6 @@ export const AdminUsersList = () => {
 								) : (
 									"-"
 								)}
-							</td>
-							<td>
-								<input
-									type="checkbox"
-									className="toggle toggle-xs toggle-primary tooltip"
-									data-tip={
-										u.role === "root_admin" || u.role === "admin"
-											? "Admins can always use peer sharing"
-											: undefined
-									}
-									checked={
-										u.can_peer === 1 ||
-										u.role === "root_admin" ||
-										u.role === "admin"
-									}
-									disabled={
-										u.id === 1 ||
-										u.role === "root_admin" ||
-										u.role === "admin" ||
-										!isRootAdmin
-									}
-									onChange={async () => {
-										try {
-											await API.updateUserCanPeer(u.id, u.can_peer !== 1);
-											notify.success(
-												`Updated peer permission for ${u.username}`,
-											);
-											loadUsers();
-										} catch (e: any) {
-											notify.error(e, "Failed to update peer permission");
-										}
-									}}
-								/>
 							</td>
 							<td className="opacity-50">
 								{u.created_at

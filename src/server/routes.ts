@@ -1,5 +1,4 @@
 import type express from "express";
-import type http from "http";
 import { integrateFederation } from "@fedify/express";
 import type { ServiceContainer } from "./core/container.js";
 import { createAuthRoutes } from "./routes/auth/auth.js";
@@ -39,8 +38,6 @@ import { createNowPlayingRoutes } from "./routes/api/now-playing.js";
 import { createSearchRoutes } from "./routes/network/search.js";
 import { createTaskRoutes } from "./routes/admin/tasks.js";
 import { createRadioRoutes } from "./routes/api/radio.js";
-import { createPeerWsHandler } from "./modules/peer/peer.ws.js";
-import { createPeersRoutes } from "./routes/api/peers.js";
 import { createLifecycleRoutes } from "./routes/api/lifecycle.js";
 import { requireModuleEnabled } from "./middleware/moduleGuard.js";
 
@@ -48,7 +45,6 @@ import { createEmbedRoutes } from "./routes/embed/embed.routes.js";
 
 export function registerRoutes(
 	app: express.Express,
-	server: http.Server,
 	container: ServiceContainer,
 	federation: any,
 ): void {
@@ -61,7 +57,6 @@ export function registerRoutes(
 	app.use("/api", authMiddleware.requirePasswordChanged);
 	app.use("/rest", authMiddleware.requirePasswordChanged);
 
-	createPeerWsHandler(server, container);
 
 	app.use(
 		"/api/admin/upload",
@@ -240,5 +235,4 @@ export function registerRoutes(
 	);
 	app.use("/embed", createEmbedRoutes(container));
 
-	app.use("/api/peers", createPeersRoutes(container));
 }

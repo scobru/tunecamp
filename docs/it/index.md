@@ -76,7 +76,7 @@ Per chi gestisce un'istanza TuneCamp.
 | Documento | Descrizione |
 | ----- | ------------- |
 | [Federazione](./FEDERATION.md) | Scoperta ActivityPub e HTTP gossip — come le istanze si trovano a vicenda |
-| [Sidecamp Desktop](./sidecamp.md) | App Desktop per la Condivisione Peer, Soulseek e Torrents |
+| [Sidecamp Desktop](./sidecamp.md) | App desktop separata per cercare, scaricare e registrare musica |
 | [Monitoraggio](./monitoring.md) | Endpoint `/health`, pannello delle risorse di sistema dell'amministratore, report sui crash Sentry e controlli di uptime |
 | [Scalabilità](./scaling.md) | Limiti del singolo processo e di SQLite e relative mitigazioni |
 | [Configurazione MCP](./mcp-setup-guide.md) | Esposizione del catalogo TuneCamp ai client IA tramite MCP |
@@ -105,7 +105,7 @@ Servizi di terze parti opzionali che puoi collegare alla tua istanza.
 | ----- | ------------- |
 | [Integrazioni IA](./ai-integrations.md) | Automazione dei metadati e raccomandazioni tramite OpenRouter |
 | [Smart Contracts](./smart-contracts.md) | Contratti Solidity (Factory, NFT, Checkout) su Base |
-| [Sidecamp](./sidecamp.md) | Acquisizione P2P (Soulseek, BitTorrent, yt-dlp) tramite l'app desktop companion |
+| [Sidecamp](./sidecamp.md) | Acquisizione P2P (Soulseek, BitTorrent, yt-dlp) con un'app desktop separata |
 | [Bot Telegram](./telegram.md) | Acquisizione rapida di file e gestione remota |
 
 ---

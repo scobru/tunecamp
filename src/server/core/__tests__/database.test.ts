@@ -39,7 +39,6 @@ describe('Database core: schema, views, triggers & utilities', () => {
 			expect(db.library).toBeDefined();
 			expect(db.social).toBeDefined();
 			expect(db.integration).toBeDefined();
-			expect(db.peer).toBeDefined();
 		});
 
 		const requiredTables = [
@@ -49,7 +48,7 @@ describe('Database core: schema, views, triggers & utilities', () => {
 			'remote_content', 'settings', 'api_tokens', 'zen_users',
 			'unlock_codes', 'assets', 'storage_accounts',
 			'system_plugins', 'bookmarks', 'fedify_kv', 'comments', 'reports',
-			'board_messages', 'peer_sessions', 'peer_tracks',
+			'board_messages',
 			'collab_projects', 'collab_versions', 'collab_stems',
 			'album_ownership', 'track_ownership', 'fid_registry',
 			'password_reset_tokens', 'artist_events', 'ap_notes',

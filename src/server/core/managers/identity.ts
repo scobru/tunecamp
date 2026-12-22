@@ -39,7 +39,6 @@ export function createIdentityManager(db: DatabaseType): IdentityManager {
 				"ap_public_key",
 				"ap_private_key",
 				"artist_unlinked",
-				"can_peer",
 			]);
 			const keys = Object.keys(data).filter((k) => allowed.has(k));
 			if (!keys.length) return;

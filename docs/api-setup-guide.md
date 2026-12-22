@@ -66,7 +66,7 @@ Without `BREVO_API_KEY`/`BREVO_SENDER_EMAIL` configured, `/forgot-password` stil
 
 ## 5. Peer-to-Peer (P2P)
 
-P2P content acquisition (Soulseek, BitTorrent, yt-dlp) is handled by the [Sidecamp desktop app](./sidecamp.md), a standalone companion that runs on your local machine and syncs downloads to your TuneCamp instance. See [Sidecamp](./sidecamp.md) for setup instructions.
+P2P content acquisition (Soulseek, BitTorrent, yt-dlp) is handled by the [Sidecamp desktop app](./sidecamp.md), a separate app that runs on your computer. See [Sidecamp](./sidecamp.md) for how to bring its files into TuneCamp.
 
 ---
 

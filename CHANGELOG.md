@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Removed
+
+- **Breaking: peer sharing.** Sidecamp can no longer share local folders through an instance. The `/ws/peer` tunnel, every `/api/peers` route, `peerTracks` in `/api/catalog/full`, `peers` in `/api/search/global`, the Peer Sessions panel, the three peer settings and the per-user "Peer Sharing" permission are gone. Use [Spore](https://github.com/scobru/spore) for peer-to-peer file sharing. Tracks already imported into `peer-imports/` stay in the library. The `peer_sessions` and `peer_tracks` tables, which only described live connections, are dropped at startup; the unused `admin.can_peer` column stays. Instance discovery (`/api/community/peers`) and catalog federation are unchanged. See `docs/sidecamp.md`.
+
 ### Security
 
 - **Security fixes for the AI Library Assistant and public profile endpoints**, per the Controllo di sicurezza review: (1) `GET /api/releases` no longer exposes starred private/draft releases to other users; (2) `toCaller()` no longer treats `super_user` as admin, so Curators cannot access admin-only AI tools or system actions; (3) `downloadImageSafely()` rejects non-image Content-Type and non-image magic bytes instead of trusting Content-Length; (4) `/api/ai/chat` gets a dedicated rate limit (30 req/min), caps the message list (8) and truncates each message (2000 chars); (5) `canAccessTrack`/`canAccessAlbum` deny access when the item is explicitly owned by another user, even if the artist_id link matches; (6) the Zen public profile endpoint filters private artists/unlisted items from liked/followed data, and `PATCH /api/auth/profile` rejects non-unique aliases.

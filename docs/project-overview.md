@@ -137,8 +137,6 @@ directory. For the overall frontend design see [architecture-webapp.md](./archit
 
 ### Network (`components/network/`)
 
-- **`PeerSessionCard.tsx`**: Card for a discovered federated peer/session.
-- **`PeerTrackCard.tsx`**: Card for a track found on a remote peer.
 
 ### Administration (`components/admin/`)
 
@@ -149,8 +147,7 @@ directory. For the overall frontend design see [architecture-webapp.md](./archit
   `StoragePanel`, `AdminFederationPanel`, `ActivityPubPanel`, `IdentityPanel`,
   `AdminMaintenancePanel`, `BackupPanel`, `AdminRadioPanel` (radio station
   controls), `AdminReportsPanel`
-  (release reports queue), `PeerSessionsPanel` (federated peer session
-  monitoring), `SystemPanel` (live CPU/RAM/storage sparklines).
+  (release reports queue), `SystemPanel` (live CPU/RAM/storage sparklines).
 - **`SetupWizard.tsx`**: Instance setup wizard (Admin → Setup, root admin only). Applies a profile preset — module flags plus site mode — and can be re-run at any time. See [Instance Setup Wizard](./setup-wizard.md).
 - **`CurationQueue.tsx`**: Curation queue for promoting drafts to releases.
 
@@ -229,7 +226,7 @@ Styling uses standard CSS with variables for theme support.
 | Repo | Description |
 | ------ | ------------- |
 | [tunecamp](https://github.com/scobru/tunecamp) | Main server + webapp |
-| [sidecamp](https://github.com/scobru/sidecamp) | Standalone Desktop App for Peer Sharing, Soulseek, and Torrents (npm-workspaces monorepo: Sidecamp + Sidecamp CLI) |
+| [sidecamp](https://github.com/scobru/sidecamp) | Separate desktop app to search, download and record music (npm-workspaces monorepo: Sidecamp + Sidecamp CLI) |
 | [tunecamp-iris](https://github.com/scobru/tunecamp-iris) | Air-gapped optical file transfer (fountain codes + WASM), standalone |
 | [tunecamp-website](https://github.com/scobru/tunecamp-website) | Landing page, community directory, and community player |
 | [tunecamp-ecosystem](https://github.com/scobru/tunecamp-ecosystem) | Ecosystem overview doc — what exists, how the pieces talk |
