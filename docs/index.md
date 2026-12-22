@@ -76,7 +76,7 @@ For people running a TuneCamp instance.
 | Doc | Description |
 | ----- | ------------- |
 | [Federation](./FEDERATION.md) | ActivityPub and HTTP gossip discovery — how instances find each other |
-| [Sidecamp Desktop](./sidecamp.md) | Desktop application for Sidecamp, Soulseek, and Torrents |
+| [Sidecamp Desktop](./sidecamp.md) | Separate desktop app to search, download and record music |
 | [Monitoring](./monitoring.md) | `/health` endpoint, the admin System Resources panel, Sentry crash reporting, and uptime checks |
 | [Scaling](./scaling.md) | SQLite / single-process limits and mitigations |
 | [MCP Setup](./mcp-setup-guide.md) | Exposing the TuneCamp catalog to AI clients via MCP |
@@ -105,7 +105,7 @@ Optional third-party services you can connect to your instance.
 | ----- | ------------- |
 | [AI Integrations](./ai-integrations.md) | Metadata automation and recommendations via OpenRouter |
 | [Smart Contracts](./smart-contracts.md) | Solidity contracts (Factory, NFT, Checkout) on Base |
-| [Sidecamp](./sidecamp.md) | P2P acquisition (Soulseek, BitTorrent, yt-dlp) via the desktop companion app |
+| [Sidecamp](./sidecamp.md) | P2P acquisition (Soulseek, BitTorrent, yt-dlp) with a separate desktop app |
 | [Telegram Bot](./telegram.md) | Rapid file ingestion and remote management |
 
 ---

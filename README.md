@@ -107,7 +107,7 @@ TuneCamp supports three distinct operating modes, selectable during the setup wi
 ### Content Acquisition
 
 - 🏷️ **Discogs Metadata**: Match tracks against the Discogs database for accurate tagging.
-- 🔌 **Sidecamp Acquisition**: Music acquisition (Soulseek, BitTorrent, yt-dlp, Internet Archive) lives in [Sidecamp](#tunecamp-ecosystem), the desktop companion app — the server stays a pure host.
+- 🔌 **Sidecamp Acquisition**: Music acquisition (Soulseek, BitTorrent, yt-dlp, Internet Archive) lives in [Sidecamp](#tunecamp-ecosystem), a separate desktop app — the server stays a pure host.
 
 ### Deployment
 
@@ -119,8 +119,9 @@ TuneCamp supports three distinct operating modes, selectable during the setup wi
 
 In addition to the core server, the TuneCamp ecosystem includes several companion projects:
 
-- [**sidecamp**](https://github.com/scobru/sidecamp): A standalone Electron desktop app that handles all P2P content acquisition — Soulseek search & download, BitTorrent, and yt-dlp audio ripping — plus peer file-sharing with any TuneCamp instance via a reverse WebSocket tunnel. Keeps the core server clean and compliant.
-- [**sidecamp-cli**](https://github.com/scobru/sidecamp/tree/main/apps/sidecamp-cli): Headless terminal client for the same Sidecamp functionality without Electron — multi-source search/download, track upload, and the P2P sharing daemon (`sidecamp share`). Published as global bin `sidecamp`.
+- [**sidecamp**](https://github.com/scobru/sidecamp): A separate Electron desktop app that searches, downloads and records music on your computer (Soulseek, BitTorrent, yt-dlp, Internet Archive). It saves local files and does not connect to TuneCamp.
+- [**sidecamp-cli**](https://github.com/scobru/sidecamp/tree/main/apps/sidecamp-cli): Command-line version of Sidecamp: multi-source search and download. Published as global bin `sidecamp`.
+- [**spore**](https://github.com/scobru/spore): Peer-to-peer music sharing between users, without a server. Replaces the peer sharing TuneCamp had before 8.0.0.
 - [**tunecamp-website**](https://github.com/scobru/tunecamp-website): The landing page, global community directory, and web-based community audio player.
 - **Design System**: `tunecamp-design-system` has been deprecated. Design tokens are now inlined directly in app styles.
 
@@ -253,7 +254,7 @@ Configuration is managed via environment variables (or an `.env` file).
 | `TUNECAMP_SITE_NAME`    | Human-readable instance name                           | `My TuneCamp Server`                                     |
 | `TUNECAMP_CORS_ORIGINS` | Comma-separated origins allowed to call the API cross-origin | _same-origin only_                                       |
 | `TUNECAMP_TRUST_PROXY`  | Number of reverse proxies in front of the server (`false` if clients connect directly). Rate limits use the client IP these proxies report | `1`                                                      |
-| `TUNECAMP_DOWNLOAD_DIR` | Directory for download-provider plugins (e.g. Sidecamp) | `./music/downloads` (local) / `/data/downloads` (Docker) |
+| `TUNECAMP_DOWNLOAD_DIR` | Directory for download-provider plugins  | `./music/downloads` (local) / `/data/downloads` (Docker) |
 
 > `TUNECAMP_CORS_ORIGINS` unset is the **restrictive** default, not an open one: no
 > `Access-Control-Allow-Origin` header is sent, so a browser on another origin cannot

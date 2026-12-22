@@ -10,8 +10,7 @@ import { createDatabase } from '../database.js';
  * SQLite rewrite every referencing table's foreign key to point at the new
  * name. The rescue phase dropped the orphan but left those references behind,
  * so with foreign_keys ON a statement against such a table failed at *prepare*
- * time with `no such table: main.admin_old` — reported from the field as a
- * crash loop on peer_sessions, which a boot timer touches.
+ * time with `no such table: main.admin_old`.
  */
 describe('Database rescue: foreign keys left pointing at a dropped *_old table', () => {
     let logSpy: any;
@@ -79,7 +78,7 @@ describe('Database rescue: foreign keys left pointing at a dropped *_old table',
 
     test('the broken state is reproduced, so the repair is not testing nothing', () => {
         const file = brokenDbPath();
-        expect(schemaOf(file, 'peer_sessions')).toContain('admin_old');
+        expect(schemaOf(file, 'api_tokens')).toContain('admin_old');
     });
 
     test('re-opening repairs every reference to the dropped table', () => {
@@ -87,7 +86,7 @@ describe('Database rescue: foreign keys left pointing at a dropped *_old table',
 
         createDatabase(file).db.close();
 
-        const sql = schemaOf(file, 'peer_sessions');
+        const sql = schemaOf(file, 'api_tokens');
         expect(sql).not.toContain('admin_old');
         expect(sql).toContain('REFERENCES "admin"');
     });
@@ -99,7 +98,7 @@ describe('Database rescue: foreign keys left pointing at a dropped *_old table',
         // Preparing is the step that used to throw: SQLite resolves a foreign
         // key target when it compiles the statement, not when it runs it.
         expect(() =>
-            database.db.prepare('DELETE FROM peer_sessions WHERE last_seen < ?').run(Date.now()),
+            database.db.prepare('DELETE FROM api_tokens WHERE id < ?').run(0),
         ).not.toThrow();
 
         database.db.close();
@@ -113,10 +112,35 @@ describe('Database rescue: foreign keys left pointing at a dropped *_old table',
         created.push(file);
 
         createDatabase(file).db.close();
-        const before = schemaOf(file, 'peer_sessions');
+        const before = schemaOf(file, 'api_tokens');
 
         createDatabase(file).db.close();
 
-        expect(schemaOf(file, 'peer_sessions')).toBe(before);
+        expect(schemaOf(file, 'api_tokens')).toBe(before);
+    });
+
+    test('upgrading drops the retired peer-sharing tables but keeps users', () => {
+        const file = path.join(
+            os.tmpdir(),
+            `tunecamp-peer-drop-${Date.now()}-${Math.random().toString(36).slice(2)}.db`,
+        );
+        created.push(file);
+        const old = createDatabase(file);
+        const userId = old.createUser('alice', 'hash', null, 'user');
+        old.db.exec(`
+            CREATE TABLE peer_sessions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES admin(id) ON DELETE CASCADE);
+            CREATE TABLE peer_tracks (id TEXT NOT NULL, session_id TEXT NOT NULL REFERENCES peer_sessions(id) ON DELETE CASCADE);
+            INSERT INTO peer_sessions VALUES ('s1', ${userId});
+            INSERT INTO peer_tracks VALUES ('t1', 's1');
+        `);
+        old.db.close();
+
+        const upgraded = createDatabase(file);
+        const left = upgraded.db
+            .prepare("SELECT name FROM sqlite_master WHERE name IN ('peer_sessions', 'peer_tracks')")
+            .all();
+        expect(left).toEqual([]);
+        expect(upgraded.getUser(userId)?.username).toBe('alice');
+        upgraded.db.close();
     });
 });

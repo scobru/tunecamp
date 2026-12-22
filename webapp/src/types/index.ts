@@ -300,9 +300,6 @@ export interface SiteSettings {
 	hideSamples?: boolean | string;
 	hideCollab?: boolean | string;
 	membershipMonthlyPrice?: number | string;
-	peerEnabled?: boolean | string;
-	peerAllowDownloads?: boolean | string;
-	peerFederation?: boolean | string;
 	brandPrimary?: string;
 	brandAccent?: string;
 	/** Custom Terms of Service (Markdown). Empty = built-in template. */
@@ -483,7 +480,7 @@ export interface NetworkTrack {
 	siteUrl: string;
 	federation?: "federated" | "activitypub" | "local" | "http" | "rss";
 	// For ActivityPub/Local tracks/posts (flattened structure)
-	type?: "release" | "post" | "peer";
+	type?: "release" | "post";
 	audioUrl?: string;
 	downloadUrl?: string;
 	title?: string;

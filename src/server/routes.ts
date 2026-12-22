@@ -39,8 +39,6 @@ import { createNowPlayingRoutes } from "./routes/api/now-playing.js";
 import { createSearchRoutes } from "./routes/network/search.js";
 import { createTaskRoutes } from "./routes/admin/tasks.js";
 import { createRadioRoutes } from "./routes/api/radio.js";
-import { createPeerWsHandler } from "./modules/peer/peer.ws.js";
-import { createPeersRoutes } from "./routes/api/peers.js";
 import { createLifecycleRoutes } from "./routes/api/lifecycle.js";
 import { requireModuleEnabled } from "./middleware/moduleGuard.js";
 
@@ -61,7 +59,6 @@ export function registerRoutes(
 	app.use("/api", authMiddleware.requirePasswordChanged);
 	app.use("/rest", authMiddleware.requirePasswordChanged);
 
-	createPeerWsHandler(server, container);
 
 	app.use(
 		"/api/admin/upload",
@@ -240,5 +237,4 @@ export function registerRoutes(
 	);
 	app.use("/embed", createEmbedRoutes(container));
 
-	app.use("/api/peers", createPeersRoutes(container));
 }

@@ -31,7 +31,6 @@ export async function startServer(config: ServerConfig): Promise<void> {
         database,
         federation,
         publishingService,
-        peerService,
         telegramBotService,
         radioService,
         pluginCleanups,
@@ -82,9 +81,6 @@ export async function startServer(config: ServerConfig): Promise<void> {
         try { pluginCleanups.forEach(c => c()); console.log('  ✓ Plugins disconnected'); }
         catch (e) { console.warn('  ⚠ Plugin disconnect error:', e); }
 
-
-        try { peerService.stopHeartbeat(); console.log('  ✓ PeerService heartbeat stopped'); }
-        catch (e) { console.warn('  ⚠ PeerService stop error:', e); }
 
         try { jobHandles.forEach(h => h.cancel()); console.log('  ✓ Scheduled jobs stopped'); }
         catch (e) { console.warn('  ⚠ Job cleanup error:', e); }

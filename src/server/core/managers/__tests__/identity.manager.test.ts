@@ -55,14 +55,12 @@ describe("Identity Manager", () => {
 				role: "admin",
 				storage_quota: 5000000,
 				subscription_status: "active",
-				can_peer: 1 as any,
 			});
 
 			const updated = db.getUser(id);
 			expect(updated.role).toBe("admin");
 			expect(updated.storage_quota).toBe(5000000);
 			expect(updated.subscription_status).toBe("active");
-			expect(updated.can_peer).toBe(1);
 		});
 
 		test("getAllUsers and getAdmins", () => {
