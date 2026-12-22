@@ -37,7 +37,7 @@ Il passo 3 scrive tutti i flag in un'unica `POST` all'endpoint delle impostazion
 - **Music Curator** — playlist e scoperta: feed social attivo, gli ascoltatori possono autopubblicarsi.
 - **Web Radio / Streamer** — trasmissione dal vivo: modulo Live attivo, store spento.
 - **Sound Designer** — campioni audio gratuiti: Sample e Collab attivi, gli ascoltatori possono autopubblicarsi.
-- **Listening Room** — ascolto condiviso: libreria condivisa, condivisione cartelle Sidecamp e feed social., tutto il resto rimosso.
+- **Listening Room** — ascolto condiviso: libreria condivisa e feed social, tutto il resto rimosso.
 
 ## Cambiare idea
 

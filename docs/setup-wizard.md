@@ -39,7 +39,7 @@ Step 3 writes every flag in one `POST` to the settings endpoint together with `i
 - **Music Curator** — playlists and discovery: social feed on, listeners may self-publish.
 - **Web Radio / Streamer** — live broadcasting: the Live module on, store off.
 - **Sound Designer** — free sample packs: Samples and Collab on, listeners may self-publish.
-- **Listening Room** — listening together: the shared library, Sidecamp folder sharing and the social feed, with everything else stripped out.
+- **Listening Room** — listening together: the shared library and the social feed, with everything else stripped out.
 
 ## Changing your mind
 

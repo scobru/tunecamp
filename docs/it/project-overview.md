@@ -136,13 +136,11 @@ Catalogo dei principali componenti React dell'applicazione web (`webapp/src/`), 
 
 ### Network (`components/network/`)
 
-- **`PeerSessionCard.tsx`**: Card per un peer/sessione federata scoperta sulla rete.
-- **`PeerTrackCard.tsx`**: Card per una traccia trovata su un peer remoto.
 
 ### Amministrazione (`components/admin/`)
 
 - **Elenchi di libreria**: `AdminArtistsList`, `AdminAlbumsList`, `AdminTracksList`, `AdminReleasesList`, `AdminAssetsList`, `AdminUsersList`.
-- **Pannelli**: `AdminSettingsPanel`, `IntegrationsPanel` (mostra una card per ogni plugin frontend registrato, vedi [architecture-webapp.md](architecture-webapp.md#3-sistema-di-plugin-frontend-coreplugins-plugins)), `StoragePanel`, `AdminFederationPanel`, `ActivityPubPanel`, `IdentityPanel`, `AdminMaintenancePanel`, `BackupPanel`, `AdminRadioPanel` (controlli della stazione radio), `AdminReportsPanel` (coda segnalazioni release), `PeerSessionsPanel` (monitoraggio sessioni peer federate), `SystemPanel` (sparkline live di CPU/RAM/storage).
+- **Pannelli**: `AdminSettingsPanel`, `IntegrationsPanel` (mostra una card per ogni plugin frontend registrato, vedi [architecture-webapp.md](architecture-webapp.md#3-sistema-di-plugin-frontend-coreplugins-plugins)), `StoragePanel`, `AdminFederationPanel`, `ActivityPubPanel`, `IdentityPanel`, `AdminMaintenancePanel`, `BackupPanel`, `AdminRadioPanel` (controlli della stazione radio), `AdminReportsPanel` (coda segnalazioni release), `SystemPanel` (sparkline live di CPU/RAM/storage).
 - **`SetupWizard.tsx`**: Wizard di configurazione dell'istanza (Admin → Setup, solo root admin). Applica un preset di profilo — flag dei moduli più modalità del sito — e può essere rilanciato in qualsiasi momento. Vedi [Wizard di Configurazione Istanza](./setup-wizard.md).
 - **`CurationQueue.tsx`**: Coda di curatela per promuovere le bozze a pubblicazioni ufficiali.
 
@@ -199,7 +197,7 @@ Lo stile grafico fa uso di fogli di stile CSS standard con variabili per il tema
 | Repo | Descrizione |
 | ------ | ------------- |
 | [tunecamp](https://github.com/scobru/tunecamp) | Server principale + webapp |
-| [sidecamp](https://github.com/scobru/sidecamp) | App Desktop per Condivisione Peer, Soulseek e Torrents (monorepo npm-workspaces: Sidecamp + Sidecamp CLI) |
+| [sidecamp](https://github.com/scobru/sidecamp) | App desktop separata per cercare, scaricare e registrare musica (monorepo npm-workspaces: Sidecamp + Sidecamp CLI) |
 | [tunecamp-iris](https://github.com/scobru/tunecamp-iris) | Trasferimento file ottico air-gapped (fountain codes + WASM), standalone |
 | [tunecamp-website](https://github.com/scobru/tunecamp-website) | Landing page, directory community e player della community |
 | [tunecamp-ecosystem](https://github.com/scobru/tunecamp-ecosystem) | Documento overview dell'ecosistema — cosa esiste, come dialogano i pezzi |

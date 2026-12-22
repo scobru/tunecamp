@@ -26,8 +26,6 @@ export const AdminUserModal = ({
 	const [isActive, setIsActive] = useState(true);
 	const [initialIsActive, setInitialIsActive] = useState(true);
 	const [storageQuota, setStorageQuota] = useState<number>(0);
-	const [canPeer, setCanPeer] = useState(false);
-	const [initialCanPeer, setInitialCanPeer] = useState(false);
 	const [isEditMode, setIsEditMode] = useState(false);
 
 	// Publishing requires Curator+ with an artist link: listeners are
@@ -96,8 +94,6 @@ export const AdminUserModal = ({
 				setStorageQuota(
 					userToEdit.storage_quota !== undefined ? userToEdit.storage_quota : 0,
 				);
-				setCanPeer(userToEdit.can_peer === 1);
-				setInitialCanPeer(userToEdit.can_peer === 1);
 				setIsEditMode(true);
 
 				dialogRef.current.dataset.userId = userToEdit.id;
@@ -111,8 +107,6 @@ export const AdminUserModal = ({
 				setIsActive(true);
 				setInitialIsActive(true);
 				setStorageQuota(1024 * 1024 * 1024); // default 1GB for new users
-				setCanPeer(false);
-				setInitialCanPeer(false);
 				setIsEditMode(false);
 				dialogRef.current.dataset.mode = "create";
 			}
@@ -157,20 +151,12 @@ export const AdminUserModal = ({
 					await API.updateUserStatus(targetUserId, isActive);
 				}
 
-				// Update peer sharing permission if changed (only root admin can do this)
-				if (isRoot && canPeer !== initialCanPeer) {
-					await API.updateUserCanPeer(Number(targetUserId), canPeer);
-				}
-
 				// Sales-enabled lives on the linked artist; admins toggle it here.
 				if (isAdminUser && artistId && salesEnabled !== initialSalesEnabled) {
 					await API.updateArtist(String(artistId), { canSell: salesEnabled });
 				}
 			} else {
-				const res = await API.createUser({ ...payload, password }); // Password required for create
-				if (isRoot && canPeer && res?.id) {
-					await API.updateUserCanPeer(Number(res.id), true);
-				}
+				await API.createUser({ ...payload, password }); // Password required for create
 			}
 
 			onUserUpdated();

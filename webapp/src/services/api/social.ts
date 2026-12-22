@@ -70,13 +70,4 @@ export const socialApi = {
     pingNowPlaying: (data: { trackId?: number | string | null; title: string; artist?: string }) =>
         handleResponse(api.post<{ recorded: boolean }>('now-playing', data)),
     clearNowPlaying: () => handleResponse(api.post<{ recorded: boolean }>('now-playing', { title: '' })),
-    // --- Peer Sharing ---
-    getPeerSessions: () => handleResponse(api.get<any[]>('peers')),
-    searchPeerTracks: (query: string) => handleResponse(api.get<any[]>(`peers/search?q=${encodeURIComponent(query)}`)),
-    getPeerTracks: (sessionId: string) => handleResponse(api.get<any[]>(`peers/${sessionId}/tracks`)),
-    updateUserCanPeer: (userId: number, canPeer: boolean) => handleResponse(api.put(`peers/users/${userId}/can-peer`, { canPeer })),
-    kickPeerSession: (sessionId: string) => handleResponse(api.delete(`peers/${sessionId}`)),
-    getPeerStatus: () => handleResponse<{ enabled: boolean, allowDownloads: boolean }>(api.get('peers/status')),
-    importPeerTrack: (sessionId: string, trackId: string) => handleResponse(api.post(`peers/${sessionId}/tracks/${trackId}/import`, {})),
-    importFederatedTrack: (payload: { downloadUrl: string; title?: string; artist?: string; album?: string }) => handleResponse(api.post(`peers/federated-import`, payload)),
 };

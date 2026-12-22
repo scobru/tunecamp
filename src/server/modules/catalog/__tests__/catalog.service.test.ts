@@ -283,7 +283,6 @@ describe('CatalogService read helpers', () => {
         const settings = service.getSettings();
         expect(settings.siteName).toBe('TuneCamp');
         expect(settings.mode).toBe('label');
-        expect(settings.peerEnabled).toBe('false');
     });
 
     test('getSettings mirrors boardEnabled <-> chatEnabled when only one is set', () => {

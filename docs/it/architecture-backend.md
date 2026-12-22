@@ -75,18 +75,13 @@ TuneCamp utilizza **SQLite** come motore di database relazionale per la gestione
 - **`bookmarks`**: Segnalibri personali degli utenti.
 - **`contact_requests`** / **`user_blocks`**: Richieste di contatto ed elenchi di utenti bloccati.
 
-### Condivisione P2P Peer Sharing (Sidecamp)
-
-- **`peer_sessions`**: Sessioni attive di connessione dei daemon autenticate su `/ws/peer`.
-- **`peer_tracks`**: Manifesti effimeri dei brani condivisi dai daemon Sidecamp connessi.
-- **`peer_catalog_cache`**: Cache SQLite dei cataloghi peer delle istanze remote per la navigazione di rete.
-
 ### Federazione (ActivityPub & Discovery)
 
 - **`remote_actors`**: Cache dei profili utente remoti scoperti tramite ActivityPub.
 - **`remote_content`**: Copia locale dei metadati per i contenuti federati (es. post di altri server).
 - **`ap_interactions`** / **`ap_replies`** / **`ap_following`** / **`ap_delivery_queue`** / **`fedify_kv`**: Stato di ActivityPub, firme degli attori e coda di consegna dei messaggi in uscita.
 - **`federated_instances`**: Peer scoperti nella rete tramite il servizio di gossip discovery HTTP.
+- **`peer_catalog_cache`**: Cache SQLite dei cataloghi pubblici delle istanze remote per la pagina Network.
 
 ### Funzionalità Avanzate
 

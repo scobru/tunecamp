@@ -604,51 +604,6 @@ export const AdminSettingsPanel = () => {
                   />
                 </label>
               </div>
-
-              <div className="form-control bg-base-300/20 p-4 rounded-xl border border-base-content/5 mt-4">
-                <label className="label cursor-pointer flex items-center justify-between gap-4 w-full p-0">
-                  <div className="flex-1 min-w-0 pr-2">
-                    <span className="label-text font-bold">Enable Peer Sharing</span>
-                    <p className="text-xs opacity-75 mt-0.5">Allow authorized users to connect local daemons and share folders of local music.</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    className="toggle toggle-primary toggle-md shrink-0"
-                    checked={settings.peerEnabled === true || (settings.peerEnabled as unknown) === "true"}
-                    onChange={(e) => setSettings({ ...settings, peerEnabled: e.target.checked })}
-                  />
-                </label>
-              </div>
-
-              <div className="form-control bg-base-300/20 p-4 rounded-xl border border-base-content/5 mt-4">
-                <label className="label cursor-pointer flex items-center justify-between gap-4 w-full p-0">
-                  <div className="flex-1 min-w-0 pr-2">
-                    <span className="label-text font-bold">Allow Peer Downloads</span>
-                    <p className="text-xs opacity-75 mt-0.5">Permit downloading tracks shared by connected peers (otherwise only streaming is allowed).</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    className="toggle toggle-primary toggle-md shrink-0"
-                    checked={settings.peerAllowDownloads !== false && (settings.peerAllowDownloads as unknown) !== "false"}
-                    onChange={(e) => setSettings({ ...settings, peerAllowDownloads: e.target.checked })}
-                  />
-                </label>
-              </div>
-
-              <div className="form-control bg-base-300/20 p-4 rounded-xl border border-base-content/5 mt-4">
-                <label className="label cursor-pointer flex items-center justify-between gap-4 w-full p-0">
-                  <div className="flex-1 min-w-0 pr-2">
-                    <span className="label-text font-bold">Federate Peer Tracks</span>
-                    <p className="text-xs opacity-75 mt-0.5">Advertise currently-shared peer tracks to other federated instances, which can stream them while the peer is online. Streaming only — no downloads are exposed.</p>
-                  </div>
-                  <input
-                    type="checkbox"
-                    className="toggle toggle-primary toggle-md shrink-0"
-                    checked={settings.peerFederation === true || (settings.peerFederation as unknown) === "true"}
-                    onChange={(e) => setSettings({ ...settings, peerFederation: e.target.checked })}
-                  />
-                </label>
-              </div>
             </div>
           )}
 

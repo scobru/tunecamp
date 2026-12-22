@@ -166,7 +166,7 @@ describe('auth middleware query-token scoping', () => {
             getUserByUsername: jest.fn(() => ({
                 id: 42, username: 'listener', artist_id: 5, artist_name: null,
                 role: UserRole.SUPER_USER, storage_quota: 0, is_active: 1,
-                created_at: '', is_root: false, can_peer: 0,
+                created_at: '', is_root: false,
             })),
         }));
         const req = makeReq('/api/playlists', { header: 'Bearer valid-token' });
@@ -182,7 +182,7 @@ describe('auth middleware query-token scoping', () => {
             getUserByUsername: jest.fn(() => ({
                 id: 42, username: 'listener', artist_id: 5, artist_name: null,
                 role: UserRole.ADMIN, storage_quota: 0, is_active: 1,
-                created_at: '', is_root: false, can_peer: 0,
+                created_at: '', is_root: false,
             })),
         }));
         const req = makeReq('/api/playlists', { header: 'Bearer valid-token' });
@@ -240,7 +240,7 @@ describe('auth middleware requireAdmin', () => {
             getUserByUsername: jest.fn(() => ({
                 id: 42, username: 'listener', artist_id: null, artist_name: null,
                 role: UserRole.SUPER_USER, storage_quota: 0, is_active: 1,
-                created_at: '', is_root: false, can_peer: 0,
+                created_at: '', is_root: false,
             })),
         }));
         const req = makeReq('/api/admin/users', { header: 'Bearer valid-token' });
@@ -269,7 +269,7 @@ describe('auth middleware requireAdmin', () => {
             getUserByUsername: jest.fn(() => ({
                 id: 42, username: 'listener', artist_id: null, artist_name: null,
                 role: UserRole.SUPER_USER, storage_quota: 0, is_active: 0,
-                created_at: '', is_root: false, can_peer: 0,
+                created_at: '', is_root: false,
             })),
         }));
         const req = makeReq('/api/admin/users', { header: 'Bearer valid-token' });
@@ -291,7 +291,7 @@ describe('auth middleware requireAdmin', () => {
             getUserByUsername: jest.fn(() => ({
                 id: 1, username: 'listener', artist_id: null, artist_name: null,
                 role: UserRole.ADMIN, storage_quota: 0, is_active: 1,
-                created_at: '', is_root: true, can_peer: 0,
+                created_at: '', is_root: true,
             })),
             isRootAdmin: jest.fn(() => false),
         });

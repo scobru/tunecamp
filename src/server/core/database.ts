@@ -21,7 +21,6 @@ import { createIdentityManager } from "./managers/identity.js";
 import { createLibraryManager } from "./managers/library.js";
 import { createSocialManager } from "./managers/social.js";
 import { createIntegrationManager } from "./managers/integration.js";
-import { createPeerManager } from "./managers/peer.js";
 
 // Re-export all types so consumers can continue to import from here
 export type {
@@ -116,8 +115,7 @@ export function createDatabase(dbPath: string): DatabaseService {
 	// table that referenced `admin` still declares REFERENCES "admin_old", and
 	// with foreign_keys ON SQLite resolves that target when a statement is
 	// *prepared* — so a DELETE on such a table fails with
-	// `no such table: main.admin_old` before it runs anything. peer_sessions
-	// hits this on a timer at boot, which is how it was found; ~18 tables
+	// `no such table: main.admin_old` before it runs anything. ~18 tables
 	// reference admin(id), so leaving it unrepaired arms the rest of them too.
 	//
 	// A foreign key cannot be altered: the documented in-place repair is to
@@ -716,34 +714,6 @@ export function createDatabase(dbPath: string): DatabaseService {
             UNIQUE(blocker, blocked)
         );
 
-        -- Active peer sessions (transient)
-        CREATE TABLE IF NOT EXISTS peer_sessions (
-            id TEXT PRIMARY KEY,
-            user_id INTEGER NOT NULL REFERENCES admin(id) ON DELETE CASCADE,
-            connected_at INTEGER NOT NULL,
-            last_seen INTEGER NOT NULL,
-            ip_address TEXT,
-            allow_downloads INTEGER NOT NULL DEFAULT 1
-        );
-
-        CREATE TABLE IF NOT EXISTS peer_tracks (
-            id TEXT NOT NULL,
-            session_id TEXT NOT NULL REFERENCES peer_sessions(id) ON DELETE CASCADE,
-            title TEXT NOT NULL,
-            artist TEXT,
-            album TEXT,
-            duration REAL,
-            file_size INTEGER,
-            mime_type TEXT,
-            allow_download INTEGER NOT NULL DEFAULT 1,
-            created_at INTEGER NOT NULL,
-            magnet_uri TEXT,
-            PRIMARY KEY (id, session_id)
-        );
-
-        CREATE INDEX IF NOT EXISTS idx_peer_tracks_session ON peer_tracks(session_id);
-        CREATE INDEX IF NOT EXISTS idx_peer_tracks_search ON peer_tracks(title, artist);
-
         -- Collab: multi-artist collaborative track projects (native feature, no ZEN/realtime)
         CREATE TABLE IF NOT EXISTS collab_projects (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1330,14 +1300,6 @@ export function createDatabase(dbPath: string): DatabaseService {
 					"ALTER TABLE admin ADD COLUMN now_playing_enabled INTEGER DEFAULT 0",
 				);
 			}
-			if (!cols.some((col) => col.name === "can_peer")) {
-				console.log(
-					"📦 [Database] Migrating admin table: adding can_peer column...",
-				);
-				db.exec(
-					"ALTER TABLE admin ADD COLUMN can_peer INTEGER NOT NULL DEFAULT 0",
-				);
-			}
 			// Opt-in public listener profile at /u/:username (off by default for privacy).
 			if (!cols.some((col) => col.name === "public_profile_enabled")) {
 				console.log(
@@ -1560,64 +1522,10 @@ export function createDatabase(dbPath: string): DatabaseService {
 			`CREATE INDEX IF NOT EXISTS idx_play_history_track ON play_history(track_id)`,
 		);
 
-		// peer_tracks PK migration: old schema used id TEXT PRIMARY KEY (single-column).
-		// Two concurrent sessions sharing the same track ID (e.g. from the library) caused
-		// SQLITE_CONSTRAINT_PRIMARYKEY. Upgraded to composite PK (id, session_id).
-		const peerTracksExists = db
-			.prepare(
-				"SELECT name FROM sqlite_master WHERE type='table' AND name='peer_tracks'",
-			)
-			.get();
-		if (peerTracksExists) {
-			const ptCols = db
-				.prepare("PRAGMA table_info(peer_tracks)")
-				.all() as any[];
-			const sessionIdCol = ptCols.find((c: any) => c.name === "session_id");
-			if (sessionIdCol && sessionIdCol.pk === 0) {
-				console.log(
-					"📦 [Database] Migrating peer_tracks: upgrading to composite PK (id, session_id)...",
-				);
-				db.transaction(() => {
-					db.exec(`
-                        CREATE TABLE peer_tracks_new (
-                            id TEXT NOT NULL,
-                            session_id TEXT NOT NULL REFERENCES peer_sessions(id) ON DELETE CASCADE,
-                            title TEXT NOT NULL,
-                            artist TEXT,
-                            album TEXT,
-                            duration REAL,
-                            file_size INTEGER,
-                            mime_type TEXT,
-                            allow_download INTEGER NOT NULL DEFAULT 1,
-                            created_at INTEGER NOT NULL,
-                            PRIMARY KEY (id, session_id)
-                        )
-                    `);
-					db.exec(
-						"INSERT OR IGNORE INTO peer_tracks_new SELECT * FROM peer_tracks",
-					);
-					db.exec("DROP TABLE peer_tracks");
-					db.exec("ALTER TABLE peer_tracks_new RENAME TO peer_tracks");
-					db.exec(
-						"CREATE INDEX IF NOT EXISTS idx_peer_tracks_session ON peer_tracks(session_id)",
-					);
-					db.exec(
-						"CREATE INDEX IF NOT EXISTS idx_peer_tracks_search ON peer_tracks(title, artist)",
-					);
-				})();
-			}
-
-			// Migration for magnet_uri column
-			const updatedPtCols = db
-				.prepare("PRAGMA table_info(peer_tracks)")
-				.all() as any[];
-			if (!updatedPtCols.some((c: any) => c.name === "magnet_uri")) {
-				console.log(
-					"📦 [Database] Migrating peer_tracks: adding magnet_uri column...",
-				);
-				db.exec("ALTER TABLE peer_tracks ADD COLUMN magnet_uri TEXT");
-			}
-		}
+		// Peer sharing was removed in 8.0.0. These rows only described live daemon
+		// connections (including peer IP addresses), so nothing durable is lost.
+		db.exec("DROP TABLE IF EXISTS peer_tracks");
+		db.exec("DROP TABLE IF EXISTS peer_sessions");
 
 		const chatMessagesExists = db
 			.prepare(
@@ -1915,7 +1823,6 @@ export function createDatabase(dbPath: string): DatabaseService {
 		reportsRepository,
 	);
 	const integration = createIntegrationManager(db);
-	const peer = createPeerManager(db);
 
 	const service: DatabaseService = {
 		db,
@@ -1923,7 +1830,6 @@ export function createDatabase(dbPath: string): DatabaseService {
 		library,
 		social,
 		integration,
-		peer,
 		transaction<T>(fn: () => T): T {
 			return db.transaction(fn)();
 		},
@@ -1931,7 +1837,6 @@ export function createDatabase(dbPath: string): DatabaseService {
 		...library,
 		...social,
 		...integration,
-		...peer,
 	};
 
 	return service;

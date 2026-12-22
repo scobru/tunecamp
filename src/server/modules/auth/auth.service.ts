@@ -117,7 +117,6 @@ export interface AuthService {
 				is_active: number;
 				created_at: string;
 				is_root: boolean;
-				can_peer: number;
 		  }
 		| undefined;
 	getUserByUsername(username: string):
@@ -131,7 +130,6 @@ export interface AuthService {
 				is_active: number;
 				created_at: string;
 				is_root: boolean;
-				can_peer: number;
 		  }
 		| undefined;
 	listAdmins(): {
@@ -144,7 +142,6 @@ export interface AuthService {
 		is_active: number;
 		created_at: string;
 		is_root: boolean;
-		can_peer: number;
 	}[];
 	deleteAdmin(id: number): void;
 	deleteUsersBatch(ids: number[]): void;
@@ -1021,12 +1018,11 @@ export function createAuthService(
 					is_active: number;
 					created_at: string;
 					is_root: boolean;
-					can_peer: number;
 			  }
 			| undefined {
 			const row = db
 				.prepare(`
-                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, a.can_peer, ar.name as artist_name
+                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, ar.name as artist_name
                 FROM admin a
                 LEFT JOIN artists ar ON a.artist_id = ar.id
                 WHERE a.id = ?
@@ -1055,12 +1051,11 @@ export function createAuthService(
 					is_active: number;
 					created_at: string;
 					is_root: boolean;
-					can_peer: number;
 			  }
 			| undefined {
 			const row = db
 				.prepare(`
-                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, a.can_peer, ar.name as artist_name
+                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, ar.name as artist_name
                 FROM admin a
                 LEFT JOIN artists ar ON a.artist_id = ar.id
                 WHERE a.username = ? COLLATE NOCASE OR a.alias = ? COLLATE NOCASE
@@ -1151,11 +1146,10 @@ export function createAuthService(
 			is_active: number;
 			created_at: string;
 			is_root: boolean;
-			can_peer: number;
 		}[] {
 			const rows = db
 				.prepare(`
-                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, a.artist_requested_at, a.can_peer, ar.name as artist_name
+                SELECT a.id, a.username, a.artist_id, a.role, a.storage_quota, a.is_active, a.created_at, a.artist_requested_at, ar.name as artist_name
                 FROM admin a
                 LEFT JOIN artists ar ON a.artist_id = ar.id
                 ORDER BY a.username

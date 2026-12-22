@@ -277,7 +277,7 @@ export class CatalogService {
             "siteLogo", "mode", "siteId", "web3_checkout_address", "web3_nft_address",
             "themeFont", "themeBlur", "themeOverlayOpacity", "communityLink", "chatEnabled", "boardEnabled", "siteHandle",
             "hideLive", "hideStore", "hideSocial", "hideNetwork", "hideDig", "hideSamples", "hideCollab",
-            "membershipMonthlyPrice", "peerEnabled", "peerAllowDownloads", "peerFederation",
+            "membershipMonthlyPrice",
             "brandPrimary", "brandAccent", "instanceProfile",
             "adminTreasuryAddress", "walletAddress", "adminFeePercentage", "web3Enabled",
             "allowPublicRegistration", "listenerSelfPublish", "publicUrl"
@@ -303,9 +303,6 @@ export class CatalogService {
                     else if (k === 'themeBlur') res[k] = '10px';
                     else if (k === 'themeOverlayOpacity') res[k] = '0.85';
                     else if (k === 'membershipMonthlyPrice') res[k] = '10';
-                    else if (k === 'peerEnabled') res[k] = 'false';
-                    else if (k === 'peerAllowDownloads') res[k] = 'true';
-                    else if (k === 'peerFederation') res[k] = 'false';
                     else res[k] = '';
                 }
             }
