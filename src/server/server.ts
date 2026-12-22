@@ -38,7 +38,7 @@ export async function startServer(config: ServerConfig): Promise<void> {
     } = await bootstrapServices(config);
 
     // Register API & Subsonic & Fedify routes
-    registerRoutes(app, server, container, federation);
+    registerRoutes(app, container, federation);
 
     // Static assets, OpenGraph meta injection, SPA fallback & Error handlers
     setupStaticAndFallbackRoutes(app, config, database);

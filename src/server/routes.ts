@@ -1,5 +1,4 @@
 import type express from "express";
-import type http from "http";
 import { integrateFederation } from "@fedify/express";
 import type { ServiceContainer } from "./core/container.js";
 import { createAuthRoutes } from "./routes/auth/auth.js";
@@ -46,7 +45,6 @@ import { createEmbedRoutes } from "./routes/embed/embed.routes.js";
 
 export function registerRoutes(
 	app: express.Express,
-	server: http.Server,
 	container: ServiceContainer,
 	federation: any,
 ): void {
