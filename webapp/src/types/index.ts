@@ -526,6 +526,21 @@ export interface InstanceStorage {
 	byUser: UserStorageRow[];
 }
 
+export interface DriveFolderStatus {
+	connected: boolean;
+	folderId: string | null;
+	folderName: string | null;
+	clientEmail: string | null;
+	lastSync: string | null;
+	trackCount: number;
+	sync: {
+		status: "running" | "completed" | "failed";
+		error: string | null;
+		result: { added: number; removed: number; failed: number } | null;
+		progress?: { current: number; total: number };
+	} | null;
+}
+
 export interface RecomputeStorageResult {
 	scanned: number;
 	updated: number;

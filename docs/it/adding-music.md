@@ -90,6 +90,9 @@ Altre due strade d'ingresso, entrambe con scansione del file all'arrivo:
   sotto.
 - **[Bot Telegram](./telegram.md)**.
 
+La musica che sta su Google Drive si può ascoltare senza copiarla qui: vedi
+[Cartella Google Drive](./google-drive.md).
+
 ## 4. Da bozza a pubblico: cosa crea davvero una scansione
 
 Una cartella scansionata diventa un **album di libreria**: `status: draft`,

@@ -217,6 +217,7 @@ describe('sendStreamResult', () => {
       on: jest.fn(),
     };
     stream = {
+      on: jest.fn(),
       pipe: jest.fn(),
       destroy: jest.fn(),
       destroyed: false,

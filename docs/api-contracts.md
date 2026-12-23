@@ -162,6 +162,10 @@ Requires an authenticated curator/artist/admin session (`requireUser`). See [ai-
 | `GET` | `/api/admin/stats` | Server and database usage statistics |
 | `GET` | `/api/admin/system/resources` | Live process/host resource snapshot — CPU, memory, host RAM, SQLite DB size, and running background tasks (root admin only) |
 | `GET` | `/api/admin/storage/overview` | Instance-wide disk usage and per-user breakdown (root admin only) |
+| `GET` | `/api/admin/storage/gdrive` | Google Drive folder link: folder name, track count, last sync. Never returns the key (root admin only) |
+| `PUT` | `/api/admin/storage/gdrive` | Link a folder and start a sync. Body: `folder` (link or id), `serviceAccount` (JSON key as text; omit to keep the stored one) |
+| `POST` | `/api/admin/storage/gdrive/sync` | Sync the linked folder now; `409` while a sync is running |
+| `DELETE` | `/api/admin/storage/gdrive` | Delete the key and remove the folder's tracks from the library |
 
 > P2P content acquisition (Soulseek, BitTorrent, yt-dlp) has moved out of the backend into the [Sidecamp desktop app](./sidecamp.md); the former `/api/admin/torrents*` endpoints no longer exist.
 

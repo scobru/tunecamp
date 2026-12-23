@@ -87,6 +87,9 @@ Two other ways in, both of which scan the file as it arrives:
 - **Upload through the web UI** — see *Uploading through the web UI* below.
 - **[Telegram bot](./telegram.md)**.
 
+Music that lives on Google Drive can be played without copying it here: see
+[Google Drive Folder](./google-drive.md).
+
 ## 4. Draft → public: what a scan actually creates
 
 A scanned folder becomes a **library album**: `status: draft`,

@@ -193,6 +193,7 @@ export class MaintenanceRepository {
             FROM tracks
             WHERE LOWER(TRIM(title)) = ?
               AND id != ?
+              AND service IS NOT 'google-drive'
               AND (artist_id IS NOT NULL AND artist_id != 0 OR (artist_name IS NOT NULL AND artist_name != ''))
             ORDER BY
                 (CASE WHEN album_id IS NOT NULL AND album_id != 0 THEN 8 ELSE 0 END) +
