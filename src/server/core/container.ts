@@ -28,6 +28,7 @@ import type { FederatedDiscoveryService } from "../modules/network/federated-dis
 import type { CatalogCacheService } from "../modules/network/catalog-cache.service.js";
 import type { LifecycleService } from "../modules/catalog/lifecycle.service.js";
 import type { TelegramBotService } from "../modules/integrations/telegram-bot.js";
+import type { GoogleDriveFolder } from "../modules/storage/google-drive.js";
 import type { SubsonicService } from "../modules/subsonic/subsonic.service.js";
 import type { ScrobbleService } from "../modules/scrobble/scrobble.service.js";
 import type { PlaylistService } from "../modules/catalog/playlist.service.js";
@@ -94,6 +95,7 @@ export interface ServiceContainer {
 
 	// Storage
 	storage: LocalDiskStorage;
+	driveFolder: GoogleDriveFolder;
 }
 
 /**

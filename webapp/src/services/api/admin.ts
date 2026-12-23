@@ -1,7 +1,7 @@
 import { api, handleResponse, uploadProgressConfig } from './client';
 import type {
     Track, Album, Artist, SiteSettings, User, Release,
-    AdminStats, InstanceStorage,
+    AdminStats, InstanceStorage, DriveFolderStatus,
     RecomputeStorageResult, SystemResources, UpdateCheck
 } from '../../types';
 
@@ -382,6 +382,11 @@ export const adminApi = {
     // --- Storage ---
     getStorageOverview: () => handleResponse(api.get<InstanceStorage>('admin/storage/overview')),
     recomputeStorage: () => handleResponse(api.post<RecomputeStorageResult>('admin/storage/recompute')),
+    getDriveFolder: () => handleResponse(api.get<DriveFolderStatus>('admin/storage/gdrive')),
+    connectDriveFolder: (folder: string, serviceAccount?: string) =>
+        handleResponse(api.put<DriveFolderStatus>('admin/storage/gdrive', { folder, serviceAccount })),
+    syncDriveFolder: () => handleResponse(api.post<DriveFolderStatus>('admin/storage/gdrive/sync')),
+    disconnectDriveFolder: () => handleResponse(api.delete<DriveFolderStatus>('admin/storage/gdrive')),
     getSystemResources: () => handleResponse(api.get<SystemResources>('admin/system/resources')),
     checkForUpdate: () => handleResponse(api.get<UpdateCheck>('admin/system/update-check')),
     

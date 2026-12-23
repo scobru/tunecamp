@@ -98,8 +98,8 @@ const About = () => {
           </div>
           <h2 className="card-title text-xl">Cloud Connectivity</h2>
           <p className="opacity-70">
-            Seamlessly integrate with Google Drive. Stream from the cloud or
-            localize tracks to your private server with a single click.
+            Link a Google Drive folder and stream the music in it, without
+            copying the files to your server.
           </p>
         </div>
 

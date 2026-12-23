@@ -13,6 +13,7 @@ import {
 	VisibilityProfile,
 } from "../../common/visibility.js";
 
+import { DRIVE_KEY_SETTING } from "../../modules/storage/drive-constants.js";
 import multer from "multer";
 import { discardUploadOnError } from "../../middleware/uploads.js";
 
@@ -101,6 +102,7 @@ async function fetchLatestVersion(): Promise<string | null> {
 
 export function createAdminRoutes(container: ServiceContainer): Router {
 	const scanner = container.scannerService;
+	const driveFolder = container.driveFolder;
 	const musicDir = container.musicDir;
 	const config = container.config;
 	const authService = container.authService;
@@ -446,6 +448,69 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 		},
 	);
 
+	// --- Google Drive folder (read-only). Root/system admins only. ---
+	const DRIVE_TASK = "gdrive-sync";
+	const requireSystemAdmin = (req: AuthenticatedRequest, res: any, next: any) => {
+		if (
+			!req.context ||
+			!VisibilityGuardian.can(req.context, Capability.MANAGE_SYSTEM)
+		) {
+			return res.status(403).json({ error: "Super Root access required" });
+		}
+		next();
+	};
+	const requireDriveIdle = (_req: AuthenticatedRequest, res: any, next: any) => {
+		if (taskManager.isRunning(DRIVE_TASK)) {
+			return res.status(409).json({ error: "A Google Drive sync is running, try again when it ends" });
+		}
+		next();
+	};
+	const startDriveSync = () =>
+		taskManager.run(DRIVE_TASK, () =>
+			driveFolder.sync((done, total) =>
+				taskManager.updateProgress(DRIVE_TASK, done, total, `Google Drive: ${done}/${total} files`),
+			),
+		);
+	const driveStatus = () => ({
+		...driveFolder.getStatus(),
+		sync: taskManager.getStatus(DRIVE_TASK),
+	});
+
+	/** GET /api/admin/storage/gdrive — link status and last sync; never returns the key. */
+	router.get("/storage/gdrive", requireSystemAdmin, (_req: AuthenticatedRequest, res: any) => {
+		res.json(driveStatus());
+	});
+
+	/** PUT /api/admin/storage/gdrive — link a folder and start the first sync. */
+	router.put("/storage/gdrive", requireSystemAdmin, requireDriveIdle, async (req: AuthenticatedRequest, res: any) => {
+		const { folder, serviceAccount } = req.body ?? {};
+		if (typeof folder !== "string" || (serviceAccount !== undefined && typeof serviceAccount !== "string")) {
+			return res.status(400).json({ error: "folder is required" });
+		}
+		try {
+			await driveFolder.connect(folder, serviceAccount);
+			startDriveSync();
+			res.json(driveStatus());
+		} catch (error: any) {
+			res.status(error.statusCode || 500).json({ error: error.message });
+		}
+	});
+
+	/** POST /api/admin/storage/gdrive/sync — sync now instead of at the next hourly run. */
+	router.post("/storage/gdrive/sync", requireSystemAdmin, requireDriveIdle, (_req: AuthenticatedRequest, res: any) => {
+		if (!driveFolder.getStatus().connected) {
+			return res.status(400).json({ error: "No Google Drive folder is connected" });
+		}
+		startDriveSync();
+		res.json(driveStatus());
+	});
+
+	/** DELETE /api/admin/storage/gdrive — unlink and drop the folder's tracks; Drive is untouched. */
+	router.delete("/storage/gdrive", requireSystemAdmin, requireDriveIdle, (_req: AuthenticatedRequest, res: any) => {
+		driveFolder.disconnect();
+		res.json(driveStatus());
+	});
+
 	/**
 	 * GET /api/admin/system/resources
 	 * Live process/host resource snapshot for the admin dashboard: memory, CPU,
@@ -535,6 +600,7 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 			// Sensitive cryptographic material and server secrets are never exposed in general settings
 			delete (settings as any).site_private_key;
 			delete (settings as any).jwtSecret;
+			delete settings[DRIVE_KEY_SETTING];
 			res.json({
 				...settings,
 				musicDir: container.musicDir,
