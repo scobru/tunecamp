@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import fs from "fs-extra";
 import type { DatabaseService, Track, Album } from "../../core/database.js";
-import type { LibraryManager } from "../../core/database.types.js";
+import type { LibraryManager, Playlist } from "../../core/database.types.js";
 import type { ServerConfig } from "../../core/config.js";
 import type { CatalogService } from "../catalog/catalog.service.js";
 import type { MetadataService } from "../catalog/metadata.service.js";
@@ -51,7 +51,7 @@ export interface FieldDiff {
 
 export interface ProposedAction {
     id: string;
-    type: "track_update" | "album_update" | "artist_update" | "system_action";
+    type: "track_update" | "album_update" | "artist_update" | "playlist_update" | "system_action";
     targetId?: number;
     label: string;
     reason?: string;
@@ -118,6 +118,11 @@ function formatDurationSec(seconds?: number | null): string {
     const m = Math.floor(total / 60);
     const s = total % 60;
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+/** "music map" must find "| musicmap | ACID HOUSE", so only letters and digits count. */
+function searchKey(text: string): string {
+    return text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 }
 
 function normalizeVal(val: unknown): string | number | null {
@@ -239,6 +244,11 @@ export class AssistantService {
     private canAccessArtist(caller: AssistantCaller, artistId: number): boolean {
         if (caller.isAdmin) return true;
         return caller.artistId != null && caller.artistId === artistId;
+    }
+
+    /** Same rule as the playlist routes: admins, or the user who made it. */
+    private canEditPlaylist(caller: AssistantCaller, playlist: Playlist): boolean {
+        return caller.isAdmin || (!!caller.username && playlist.username === caller.username);
     }
 
     private pruneProposals(): void {
@@ -475,6 +485,59 @@ export class AssistantService {
                             reason: { type: "string" }
                         },
                         required: ["artistId"]
+                    }
+                }
+            },
+            {
+                type: "function",
+                function: {
+                    name: "search_playlists",
+                    description: "List the local playlists the user can edit, with whether each has a cover. Automatic genre mixes are not included.",
+                    parameters: {
+                        type: "object",
+                        properties: {
+                            query: { type: "string", description: "Part of the playlist name; omit to list all" },
+                            missingCover: { type: "boolean", description: "Only playlists without a cover" }
+                        }
+                    }
+                }
+            },
+            {
+                type: "function",
+                function: {
+                    name: "get_playlist_details",
+                    description: "Get a local playlist and its first tracks. In a link such as https://host/playlists/10 the playlist ID is 10.",
+                    parameters: {
+                        type: "object",
+                        properties: {
+                            playlistId: { type: "integer", description: "Local playlist ID" }
+                        },
+                        required: ["playlistId"]
+                    }
+                }
+            },
+            {
+                type: "function",
+                function: {
+                    name: "propose_playlist_covers",
+                    description: "Stage a cover image for one or more local playlists. The user reviews a preview and clicks Apply.",
+                    parameters: {
+                        type: "object",
+                        properties: {
+                            reason: { type: "string", description: "Brief explanation of where the covers come from" },
+                            updates: {
+                                type: "array",
+                                items: {
+                                    type: "object",
+                                    properties: {
+                                        playlistId: { type: "integer" },
+                                        coverUrl: { type: "string", description: "HTTPS coverUrl returned by an external search" }
+                                    },
+                                    required: ["playlistId", "coverUrl"]
+                                }
+                            }
+                        },
+                        required: ["updates"]
                     }
                 }
             }
@@ -931,6 +994,80 @@ export class AssistantService {
                 return { staged: 1, diffsCount: diffs.length };
             }
 
+            case "search_playlists": {
+                const query = String(args?.query || "").trim();
+                const key = searchKey(query);
+                const matches = this.deps.library.getPlaylists(caller.isAdmin ? undefined : caller.username, VisibilityProfile.ALL_ACCESS)
+                    .filter(p => this.canEditPlaylist(caller, p))
+                    .filter(p => searchKey(p.name).includes(key) && !(args?.missingCover && p.coverPath));
+                toolTrace.push({ name, summary: `Found ${matches.length} playlists${query ? ` for "${query}"` : ""}` });
+                return {
+                    total: matches.length,
+                    playlists: matches.slice(0, 100).map(p => ({
+                        id: p.id,
+                        name: p.name,
+                        trackCount: p.trackCount ?? 0,
+                        hasCover: Boolean(p.coverPath)
+                    }))
+                };
+            }
+
+            case "get_playlist_details": {
+                const playlist = this.deps.library.getPlaylist(Number(args?.playlistId));
+                if (!playlist) return { error: `Playlist ${args?.playlistId} not found` };
+                if (!this.canEditPlaylist(caller, playlist)) return { error: "Access denied for this playlist" };
+                const tracks = this.deps.library.getPlaylistTracks(playlist.id);
+                toolTrace.push({ name, summary: `Inspected playlist "${playlist.name}" (${tracks.length} tracks)` });
+                return {
+                    playlist: {
+                        id: playlist.id,
+                        name: playlist.name,
+                        description: playlist.description || null,
+                        hasCover: Boolean(playlist.coverPath),
+                        trackCount: tracks.length
+                    },
+                    tracks: tracks.slice(0, 20).map(t => this.formatTrackSummary(t))
+                };
+            }
+
+            case "propose_playlist_covers": {
+                const updates = Array.isArray(args?.updates) ? args.updates.slice(0, 100) : [];
+                if (updates.length === 0) return { error: "updates array must not be empty" };
+
+                let staged = 0;
+                const errors: string[] = [];
+                for (const item of updates) {
+                    const playlist = this.deps.library.getPlaylist(Number(item?.playlistId));
+                    if (!playlist) {
+                        errors.push(`Playlist ${item?.playlistId} not found`);
+                        continue;
+                    }
+                    if (!this.canEditPlaylist(caller, playlist)) {
+                        errors.push(`Access denied for playlist ${playlist.id}`);
+                        continue;
+                    }
+                    const coverUrl = typeof item.coverUrl === "string" ? item.coverUrl.trim() : "";
+                    if (!coverUrl || !(await isSafeUrl(coverUrl))) {
+                        errors.push(`Missing or unsafe coverUrl for playlist ${playlist.id}`);
+                        continue;
+                    }
+                    stagedActions.push({
+                        id: `act-${stagedActions.length + 1}`,
+                        type: "playlist_update",
+                        targetId: playlist.id,
+                        label: `Playlist: ${playlist.name}`,
+                        reason: typeof args.reason === "string" ? args.reason : undefined,
+                        diffs: [{ field: "coverUrl", before: playlist.coverPath || null, after: coverUrl }],
+                        previewImageUrl: coverUrl,
+                        payload: { coverUrl }
+                    });
+                    staged++;
+                }
+
+                toolTrace.push({ name, summary: `Staged ${staged} playlist cover(s) for review` });
+                return { staged, errors: errors.length > 0 ? errors : undefined };
+            }
+
             case "propose_system_action": {
                 if (!caller.isAdmin) return { error: "Admin access required" };
                 const action = String(args?.action || "") as SystemActionKind;
@@ -989,7 +1126,8 @@ export class AssistantService {
             "Always inspect the local library and query external providers using your tools before proposing metadata edits.",
             "When identifying real track titles for an album with generic track names (e.g. AudioTrack 01..10, Track 01, Untitled), ALWAYS call search_external_releases and then get_external_release_tracklist to get the official tracklist and durations, and match tracks by BOTH track position/order and duration (allowing roughly ±10 seconds tolerance).",
             "Never invent or guess track titles from memory when an external tracklist can be retrieved.",
-            "NEVER claim you have already modified the database or files. To make changes, ALWAYS call propose_track_updates, propose_album_update, propose_artist_update, or propose_system_action so the user sees a diff preview and clicks Apply.",
+            "NEVER claim you have already modified the database or files. To make changes, ALWAYS call propose_track_updates, propose_album_update, propose_artist_update, propose_playlist_covers, or propose_system_action so the user sees a diff preview and clicks Apply.",
+            "To give playlists a cover: find them with search_playlists (or take the ID from a /playlists/ID link), search externally for a release that fits the playlist's name, genre or tracks, and stage its coverUrl with propose_playlist_covers. For many playlists, do at most 10 per reply, issue their searches together in one step, stage them in one call, and say how many are left.",
             "Never propose changing file paths or moving files on disk."
         ].join(" ") + contextSnapshot;
 
@@ -1174,6 +1312,21 @@ export class AssistantService {
                         action.payload.bio || undefined,
                         photoPath || undefined
                     );
+                    action.applied = true;
+                    applied++;
+                    results.push({ actionId: action.id, ok: true, message: `Updated ${action.label}` });
+                } else if (action.type === "playlist_update") {
+                    const playlist = this.deps.library.getPlaylist(action.targetId!);
+                    if (!playlist) throw new Error(`Playlist ${action.targetId} not found`);
+                    if (!this.canEditPlaylist(caller, playlist)) throw new Error("Access denied");
+
+                    const coverUrl = String(action.payload.coverUrl);
+                    const relativePath = `playlists/covers/${playlist.id}-${crypto.randomBytes(4).toString("hex")}${sanitizeImageExt(coverUrl)}`;
+                    const dest = path.join(this.deps.musicDir, relativePath);
+                    await fs.ensureDir(path.dirname(dest));
+                    if (!(await downloadImageSafely(coverUrl, dest))) throw new Error("Cover image could not be downloaded");
+
+                    this.deps.library.updatePlaylistCover(playlist.id, relativePath);
                     action.applied = true;
                     applied++;
                     results.push({ actionId: action.id, ok: true, message: `Updated ${action.label}` });

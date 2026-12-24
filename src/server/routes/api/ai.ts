@@ -3,6 +3,7 @@ import type { ServiceContainer } from "../../core/container.js";
 import type { AuthenticatedRequest } from "../../middleware/auth.js";
 import type { AssistantCaller } from "../../modules/ai/assistant.service.js";
 import { UserRole } from "../../common/visibility.js";
+import { invalidateListCacheOnMutation } from "../../common/list-cache.js";
 import { rateLimit } from "../../middleware/rateLimit.js";
 
 function toCaller(req: AuthenticatedRequest): AssistantCaller {
@@ -59,8 +60,8 @@ export function createAiRoutes(container: ServiceContainer): Router {
             if (!Array.isArray(messages) || messages.length === 0) {
                 return res.status(400).json({ error: "messages array is required" });
             }
-            // Cap messages to prevent unbounded text expansion
-            const cappedMessages = messages.slice(0, 8).map((m: any) => ({
+            // Cap messages to prevent unbounded text expansion; the newest ones carry the request
+            const cappedMessages = messages.slice(-8).map((m: any) => ({
                 role: m.role,
                 content: m.content?.slice(0, 2000) || ""
             }));
@@ -80,6 +81,7 @@ export function createAiRoutes(container: ServiceContainer): Router {
     // Dedicated rate limiter for AI apply: 10 req/min per IP
     router.post(
         "/apply",
+        invalidateListCacheOnMutation,
         rateLimit({ windowMs: 60_000, max: 10, message: "Too many AI apply requests, please slow down." }),
         async (req: AuthenticatedRequest, res) => {
             const assistant = container.assistantService;

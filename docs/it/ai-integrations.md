@@ -20,9 +20,9 @@ TuneCamp utilizza **OpenRouter** per alimentare un **AI Library Assistant** conv
 
 Al posto di maschere rigide campo per campo, l'assistente usa gli strumenti interni di TuneCamp e i provider esterni:
 
-1. **Ispezione libreria**: `search_library`, `get_album_details`, `list_missing_metadata` (incluso `generic_titles` per individuare titoli generici come `AudioTrack 01..`), e `get_library_stats`.
+1. **Ispezione libreria**: `search_library`, `get_album_details`, `search_playlists`, `get_playlist_details`, `list_missing_metadata` (incluso `generic_titles` per individuare titoli generici come `AudioTrack 01..`), e `get_library_stats`.
 2. **Ricerca esterna**: `search_external_releases`, `get_external_release_tracklist` (recupera le tracklist ufficiali con numero traccia e durata da iTunes, MusicBrainz e Discogs), `search_external_recordings` e `search_external_artists`.
-3. **Proposta con diff**: `propose_track_updates`, `propose_album_update`, `propose_artist_update` e `propose_system_action` (solo admin).
+3. **Proposta con diff**: `propose_track_updates`, `propose_album_update`, `propose_artist_update`, `propose_playlist_covers` (playlist che l'utente può modificare, anche da un link `/playlists/ID`) e `propose_system_action` (solo admin).
 4. **Conferma e Applicazione**: Le modifiche non vengono mai salvate automaticamente sul database. L'assistente mostra un'anteprima `prima → dopo` selezionabile; cliccando **Apply Selected** le modifiche vengono applicate tramite `CatalogService` sincronizzando anche i tag dei file audio.
 
 ## 3. Altre Funzionalità IA

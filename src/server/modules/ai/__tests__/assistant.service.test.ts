@@ -1,4 +1,7 @@
-import { describe, test, expect, jest, beforeEach } from "@jest/globals";
+import { describe, test, expect, jest, beforeEach, afterEach } from "@jest/globals";
+import fs from "fs-extra";
+import os from "node:os";
+import path from "node:path";
 import { AssistantService, type AssistantCaller, type AssistantDeps } from "../assistant.service.js";
 import { UserRole } from "../../../common/visibility.js";
 
@@ -296,6 +299,94 @@ describe("AssistantService", () => {
 
 		const res = await service.chat([{ role: "user", content: "Set cover" }], adminCaller);
 		expect(res.proposal).toBeUndefined();
+	});
+
+	describe("playlist covers", () => {
+		// A public IP keeps the URL check off DNS.
+		const coverUrl = "https://93.184.216.34/acid.png";
+		const playlists = [
+			{ id: 10, name: "| musicmap | ACID HOUSE", username: "admin", coverPath: null, trackCount: 2 },
+			{ id: 11, name: "| musicmap | DUB", username: "admin", coverPath: "playlists/covers/11-a.jpg", trackCount: 2 },
+			{ id: 12, name: "Mine", username: "artist7", coverPath: null, trackCount: 0 }
+		];
+		const realFetch = globalThis.fetch;
+		let musicDir: string;
+
+		/** Runs one assistant turn made of a single tool call; returns the result and what the model was told. */
+		async function callTool(name: string, args: object, caller = adminCaller) {
+			const chat = deps.openRouterService.chat as any;
+			chat.mockResolvedValueOnce({
+				ok: true,
+				message: {
+					role: "assistant",
+					content: null,
+					tool_calls: [{ id: "tc1", type: "function", function: { name, arguments: JSON.stringify(args) } }]
+				}
+			}).mockResolvedValueOnce({ ok: true, message: { role: "assistant", content: "Ok" } });
+			const res = await service.chat([{ role: "user", content: "covers" }], caller);
+			const output = JSON.parse(chat.mock.calls.at(-1)[0].find((m: any) => m.role === "tool").content);
+			return { res, output };
+		}
+
+		beforeEach(async () => {
+			musicDir = await fs.mkdtemp(path.join(os.tmpdir(), "assistant-covers-"));
+			deps.musicDir = musicDir;
+			Object.assign(deps.library, {
+				getPlaylists: jest.fn((username?: string) => playlists.filter(p => !username || p.username === username)),
+				getPlaylist: jest.fn((id: number) => playlists.find(p => p.id === id)),
+				getPlaylistTracks: jest.fn().mockReturnValue(sampleTracks),
+				updatePlaylistCover: jest.fn()
+			});
+		});
+
+		afterEach(async () => {
+			globalThis.fetch = realFetch;
+			await fs.remove(musicDir);
+		});
+
+		test("finds playlists whatever the spacing, and only the caller's own for a non-admin", async () => {
+			const ids = async (args: object, caller?: AssistantCaller) =>
+				(await callTool("search_playlists", args, caller)).output.playlists.map((p: any) => p.id);
+			expect(await ids({ query: "music map" })).toEqual([10, 11]);
+			expect(await ids({ query: "music map", missingCover: true })).toEqual([10]);
+			expect(await ids({}, publisherCaller)).toEqual([12]);
+		});
+
+		test("reads a playlist by ID, unless it belongs to someone else", async () => {
+			const { output } = await callTool("get_playlist_details", { playlistId: 10 });
+			expect(output.playlist).toMatchObject({ id: 10, hasCover: false, trackCount: 2 });
+			expect((await callTool("get_playlist_details", { playlistId: 10 }, publisherCaller)).output.error).toMatch(/denied/i);
+		});
+
+		test("stages a cover, then saves it only on apply", async () => {
+			const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+			globalThis.fetch = jest.fn<any>().mockResolvedValue(new Response(image, { headers: { "content-type": "image/png" } }));
+
+			const { res } = await callTool("propose_playlist_covers", { updates: [{ playlistId: 10, coverUrl }] });
+			expect(res.proposal!.actions[0]).toMatchObject({ type: "playlist_update", targetId: 10, previewImageUrl: coverUrl });
+			expect(deps.library.updatePlaylistCover).not.toHaveBeenCalled();
+
+			expect((await service.applyProposal(res.proposal!.id, undefined, adminCaller)).applied).toBe(1);
+			const [id, saved] = (deps.library.updatePlaylistCover as any).mock.calls[0];
+			expect(id).toBe(10);
+			expect(saved).toMatch(/^playlists\/covers\/10-[0-9a-f]{8}\.png$/);
+			expect(await fs.readFile(path.join(musicDir, saved))).toEqual(image);
+		});
+
+		test("reports a failure and keeps the old cover when the download is not an image", async () => {
+			globalThis.fetch = jest.fn<any>().mockResolvedValue(new Response("<html>", { headers: { "content-type": "text/html" } }));
+			const { res } = await callTool("propose_playlist_covers", { updates: [{ playlistId: 11, coverUrl }] });
+			const applied = await service.applyProposal(res.proposal!.id, undefined, adminCaller);
+			expect(applied).toMatchObject({ applied: 0, failed: 1 });
+			expect(deps.library.updatePlaylistCover).not.toHaveBeenCalled();
+		});
+
+		test("does not stage an unsafe URL or someone else's playlist", async () => {
+			const unsafe = await callTool("propose_playlist_covers", { updates: [{ playlistId: 10, coverUrl: "http://127.0.0.1/a.jpg" }] });
+			expect(unsafe.res.proposal).toBeUndefined();
+			const foreign = await callTool("propose_playlist_covers", { updates: [{ playlistId: 10, coverUrl }] }, publisherCaller);
+			expect(foreign.res.proposal).toBeUndefined();
+		});
 	});
 
 	test("non-admin publisher cannot invoke admin-only tools or access unowned tracks", async () => {

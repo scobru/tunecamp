@@ -20,9 +20,9 @@ TuneCamp uses **OpenRouter** to power a conversational, tool-using **AI Library 
 
 Instead of rigid single-field batch forms, the AI Library Assistant uses OpenAI-compatible function calling over TuneCamp's own catalog and metadata providers:
 
-1. **Inspect**: `search_library`, `get_album_details`, `list_missing_metadata` (including `generic_titles` for `AudioTrack 01..` placeholders), and `get_library_stats`.
+1. **Inspect**: `search_library`, `get_album_details`, `search_playlists`, `get_playlist_details`, `list_missing_metadata` (including `generic_titles` for `AudioTrack 01..` placeholders), and `get_library_stats`.
 2. **Lookup**: `search_external_releases`, `get_external_release_tracklist` (fetches official tracklists with track numbers and durations from iTunes, MusicBrainz, and Discogs), `search_external_recordings`, and `search_external_artists`.
-3. **Stage Diffs**: `propose_track_updates`, `propose_album_update`, `propose_artist_update`, and `propose_system_action` (admin only).
+3. **Stage Diffs**: `propose_track_updates`, `propose_album_update`, `propose_artist_update`, `propose_playlist_covers` (playlists the user can edit; also from a `/playlists/ID` link), and `propose_system_action` (admin only).
 4. **Confirm & Apply**: Write actions never mutate the database automatically. The assistant returns a structured proposal (`before → after` diffs) for review; clicking **Apply Selected** persists the checked edits via `CatalogService` and syncs ID3/file tags.
 
 ## 3. Additional AI Features

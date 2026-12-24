@@ -4,6 +4,7 @@ import path from "path";
 import fs from "fs-extra";
 import crypto from "crypto";
 import type { DatabaseService } from "../../core/database.js";
+import type { Playlist } from "../../core/database.types.js";
 import { VisibilityProfile, VisibilityGuardian, Capability, UserRole, canConsumeTrack } from "../../common/visibility.js";
 import type { AuthenticatedRequest } from "../../middleware/auth.js";
 import { mapTrackDTO } from "../../modules/catalog/catalog.mappers.js";
@@ -13,6 +14,12 @@ import { resolveSafePath } from "../../../utils/fileUtils.js";
 import type { ServiceContainer } from "../../core/container.js";
 
 const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".avif"];
+
+/** cover_path is a path under musicDir, which a browser cannot load. The file name busts the cache when the cover changes. */
+function coverUrl(p: Playlist): string | null {
+    if (!p.coverPath || p.coverPath.startsWith("http")) return p.coverPath || null;
+    return `/api/playlists/${p.id}/cover?v=${encodeURIComponent(path.basename(p.coverPath))}`;
+}
 
 export function createPlaylistsRoutes(container: ServiceContainer): Router {
     const library = container.library;
@@ -74,7 +81,7 @@ export function createPlaylistsRoutes(container: ServiceContainer): Router {
 
                 const covers = library.getPlaylistCovers();
                 return [
-                    ...playlists.map(p => ({ ...p, trackCovers: covers.get(Number(p.id)) ?? [] })),
+                    ...playlists.map(p => ({ ...p, coverPath: coverUrl(p), trackCovers: covers.get(Number(p.id)) ?? [] })),
                     ...dynamicPlaylists,
                 ];
             });
@@ -205,6 +212,7 @@ export function createPlaylistsRoutes(container: ServiceContainer): Router {
 
             res.json({
                 ...playlist,
+                coverPath: coverUrl(playlist),
                 tracks,
             });
         } catch (error) {

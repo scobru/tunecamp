@@ -46,7 +46,7 @@ export interface AiFieldDiff {
 
 export interface AiProposedAction {
     id: string;
-    type: 'track_update' | 'album_update' | 'artist_update' | 'system_action';
+    type: 'track_update' | 'album_update' | 'artist_update' | 'playlist_update' | 'system_action';
     targetId?: number;
     label: string;
     reason?: string;
