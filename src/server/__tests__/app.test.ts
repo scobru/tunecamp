@@ -34,6 +34,22 @@ describe("Express App Bootstrap & Routing Setup", () => {
 	// ── CORS & Security Middleware ──────────────────────────────────────────
 
 	describe("createApp Middleware & CORS Policies", () => {
+		test("cover images do not use up the API rate limit, external lookups do", async () => {
+			const { app } = createApp(dummyConfig);
+			app.get("/api/*", (_req, res) => res.json({ ok: true }));
+			const server = app.listen(0);
+			const get = async (path: string) => (await request(server).get(path)).status;
+			try {
+				for (let i = 0; i < 1000; i++) await get("/api/albums/1/cover");
+				expect(await get("/api/albums/1/cover")).toBe(200);
+				for (let i = 0; i < 1000; i++) await get("/api/albums/ext:x/cover");
+				expect(await get("/api/playlists")).toBe(429);
+				expect(await get("/api/albums/1/cover")).toBe(200);
+			} finally {
+				server.close();
+			}
+		}, 30_000);
+
 		test("public federation GET routes allow wildcard CORS", async () => {
 			const { app } = createApp(dummyConfig);
 			app.get("/api/catalog/test", (req, res) => res.json({ ok: true }));

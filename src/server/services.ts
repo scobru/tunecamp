@@ -6,6 +6,7 @@ import {
 	type DatabaseService as Database,
 } from "./core/database.js";
 import { LocalDiskStorage } from "./modules/storage/storage.engine.js";
+import { GoogleDriveFolder } from "./modules/storage/google-drive.js";
 import { OpenRouterService } from "./modules/ai/openrouter.service.js";
 import { AssistantService } from "./modules/ai/assistant.service.js";
 import { createAuthService } from "./modules/auth/auth.service.js";
@@ -304,6 +305,17 @@ export async function bootstrapServices(
 		config.musicDir,
 	);
 
+	const driveFolder = new GoogleDriveFolder(database);
+	jobHandles.push(
+		scheduleRecurring(
+			() => {
+				if (driveFolder.getStatus().connected)
+					taskManager.run("gdrive-sync", () => driveFolder.sync());
+			},
+			{ initialDelayMs: 60 * 1000, intervalMs: 60 * 60 * 1000 },
+		),
+	);
+
 	const mediaEngine = new MediaEngine(
 		database,
 		config.musicDir,
@@ -315,6 +327,7 @@ export async function bootstrapServices(
 			xaccelMediaPrefix: config.xaccelMediaPrefix,
 			xaccelCachePrefix: config.xaccelCachePrefix,
 		},
+		driveFolder,
 	);
 	const subsonicService = new SubsonicService(database);
 
@@ -414,6 +427,7 @@ export async function bootstrapServices(
 		openRouterService,
 		assistantService,
 		storage,
+		driveFolder,
 	};
 
 	return {

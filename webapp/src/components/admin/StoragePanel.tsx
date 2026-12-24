@@ -3,6 +3,7 @@ import { HardDrive, RefreshCw, Database, Server } from 'lucide-react';
 import API from '../../services/api';
 import type { InstanceStorage } from '../../types';
 import { notify } from '../../utils/notify';
+import { DriveFolderCard } from './DriveFolderCard';
 
 const formatBytes = (bytes: number): string => {
     if (!bytes || bytes <= 0) return '0 B';
@@ -135,6 +136,7 @@ export const StoragePanel = () => {
                     <div className="p-6 text-center opacity-40 italic text-sm">Loading storage overview…</div>
                 )}
             </div>
+            <DriveFolderCard />
         </div>
     );
 };

@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll, beforeEach, jest } from '@jest/globals';
 import { createDatabase } from '../../database.js';
+import { VisibilityProfile } from '../../../common/visibility.js';
 
 /**
  * Integration tests for the library manager (managers/library.ts).
@@ -475,6 +476,24 @@ describe('Library Manager', () => {
 			// Delete playlist
 			db.deletePlaylist(playlistId);
 			expect(db.getPlaylist(playlistId)).toBeUndefined();
+		});
+
+		test('playlist and genre covers list only albums with real artwork, four at most', () => {
+			const playlistId = db.createPlaylist('Collage', 'admin');
+			const albumIds = [null, 'c1.jpg', 'c2.jpg', 'c3.jpg', 'c4.jpg', 'c5.jpg'].map((cover, i) => Number(
+				db.db.prepare("INSERT INTO albums (title, slug, cover_path) VALUES (?, ?, ?)").run(`Collage ${i}`, `collage-${i}`, cover).lastInsertRowid,
+			));
+			for (const albumId of albumIds.flatMap((a) => [a, a])) {
+				const trackId = db.db.prepare("INSERT INTO tracks (title, album_id, genre, artist_name) VALUES ('T', ?, 'Collagecore, Other', 'A')").run(albumId).lastInsertRowid;
+				db.addTrackToPlaylist(playlistId, Number(trackId));
+			}
+			const expected = albumIds.slice(1, 5).map((a) => `/api/albums/${a}/cover`);
+
+			expect(db.getPlaylistCovers().get(playlistId)).toEqual(expected);
+			expect(db.getGenreCovers(VisibilityProfile.ALL_ACCESS).get('collagecore')).toEqual(expected);
+			expect(db.getGenreCovers(VisibilityProfile.PUBLIC_STAGE).get('collagecore')).toBeUndefined();
+			expect(db.getPlaylist(playlistId)?.trackCount).toBe(12);
+			expect(db.getPlaylists(undefined, VisibilityProfile.ALL_ACCESS).find((p) => p.id === playlistId)?.trackCount).toBe(12);
 		});
 
 		test('addTrackToPlaylist auto-increments position', () => {

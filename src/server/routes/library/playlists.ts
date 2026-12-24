@@ -4,14 +4,22 @@ import path from "path";
 import fs from "fs-extra";
 import crypto from "crypto";
 import type { DatabaseService } from "../../core/database.js";
+import type { Playlist } from "../../core/database.types.js";
 import { VisibilityProfile, VisibilityGuardian, Capability, UserRole, canConsumeTrack } from "../../common/visibility.js";
 import type { AuthenticatedRequest } from "../../middleware/auth.js";
 import { mapTrackDTO } from "../../modules/catalog/catalog.mappers.js";
+import { serveCachedList, invalidateListCacheOnMutation } from "../../common/list-cache.js";
 import { resolveSafePath } from "../../../utils/fileUtils.js";
 
 import type { ServiceContainer } from "../../core/container.js";
 
 const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".avif"];
+
+/** cover_path is a path under musicDir, which a browser cannot load. The file name busts the cache when the cover changes. */
+function coverUrl(p: Playlist): string | null {
+    if (!p.coverPath || p.coverPath.startsWith("http")) return p.coverPath || null;
+    return `/api/playlists/${p.id}/cover?v=${encodeURIComponent(path.basename(p.coverPath))}`;
+}
 
 export function createPlaylistsRoutes(container: ServiceContainer): Router {
     const library = container.library;
@@ -19,6 +27,7 @@ export function createPlaylistsRoutes(container: ServiceContainer): Router {
     const config = container.config;
     const router = Router();
     router.use(json());
+    router.use(invalidateListCacheOnMutation);
 
     const coverUpload = multer({
         storage: multer.memoryStorage(),
@@ -40,77 +49,42 @@ export function createPlaylistsRoutes(container: ServiceContainer): Router {
      * GET /api/playlists
      * List all playlists
      */
-    router.get("/", (req: AuthenticatedRequest, res) => {
+    router.get("/", async (req: AuthenticatedRequest, res) => {
         // Playlists are a members-only feature: no anonymous access
         if (!req.isAdmin && !req.username) return res.status(401).json({ error: "Unauthorized" });
         try {
-            const isAdmin = req.isAdmin || req.isSuperUser;
-            const profile = isAdmin ? VisibilityProfile.ALL_ACCESS : VisibilityProfile.PUBLIC_STAGE;
-            
-            const genres = library.getGenres(profile);
-            const genreCounts = library.getGenreTrackCounts(profile);
-            
-            const dynamicPlaylists = genres.map(genre => {
-                const rawTracks = library.getTracksByGenre(genre, profile);
-                const trackCovers = Array.from(
-                    new Map(
-                        rawTracks
-                            .filter((t: any) => t.album_id || t.albumId)
-                            .map((t: any) => [t.album_id ?? t.albumId, `/api/tracks/${t.id}/cover`])
-                    ).values()
-                ).slice(0, 4);
+            const isAdmin = !!(req.isAdmin || req.isSuperUser);
+            const scopeKey = `playlists:adm${isAdmin ? 1 : 0}:n${req.username ?? "-"}`;
 
-                return {
+            await serveCachedList(req, res, scopeKey, () => {
+                const profile = isAdmin ? VisibilityProfile.ALL_ACCESS : VisibilityProfile.PUBLIC_STAGE;
+                const genreCounts = library.getGenreTrackCounts(profile);
+                const genreCovers = library.getGenreCovers(profile);
+
+                const dynamicPlaylists = library.getGenres(profile).map(genre => ({
                     id: `genre:${genre}`,
                     name: `${genre.charAt(0).toUpperCase() + genre.slice(1)} Mix`,
                     username: "system",
                     description: `Dynamic playlist for ${genre}`,
                     isPublic: true,
                     coverPath: null,
-                    created_at: new Date().toISOString(),
                     trackCount: genreCounts.get(genre.toLowerCase()) || 0,
-                    trackCovers
-                };
-            });
+                    trackCovers: genreCovers.get(genre.toLowerCase()) ?? [],
+                }));
 
-            if (req.isAdmin || req.isSuperUser) {
-                const playlists = library.getPlaylists(undefined, VisibilityProfile.ALL_ACCESS);
-                const mappedPlaylists = playlists.map(p => {
-                    const tracks = library.getPlaylistTracks(Number(p.id));
-                    const trackCovers = Array.from(
-                        new Map(
-                            tracks
-                                .filter((t: any) => t.album_id || t.albumId)
-                                .map((t: any) => [t.album_id ?? t.albumId, `/api/tracks/${t.id}/cover`])
-                        ).values()
-                    ).slice(0, 4);
-                    return { ...p, trackCovers };
-                });
-                res.json([...mappedPlaylists, ...dynamicPlaylists]);
-            } else {
-                const myPlaylists = library.getPlaylists(req.username, VisibilityProfile.ALL_ACCESS);
-                const publicPlaylists = library.getPlaylists(undefined, VisibilityProfile.PUBLIC_STAGE);
-
-                const seenIds = new Set(myPlaylists.map(p => p.id));
-                const combined = [...myPlaylists];
-                for (const p of publicPlaylists) {
-                    if (!seenIds.has(p.id)) {
-                        combined.push(p);
-                    }
+                let playlists = library.getPlaylists(isAdmin ? undefined : req.username, VisibilityProfile.ALL_ACCESS);
+                if (!isAdmin) {
+                    const seenIds = new Set(playlists.map(p => p.id));
+                    const publicPlaylists = library.getPlaylists(undefined, VisibilityProfile.PUBLIC_STAGE);
+                    playlists = [...playlists, ...publicPlaylists.filter(p => !seenIds.has(p.id))];
                 }
-                const mappedPlaylists = combined.map(p => {
-                    const tracks = library.getPlaylistTracks(Number(p.id));
-                    const trackCovers = Array.from(
-                        new Map(
-                            tracks
-                                .filter((t: any) => t.album_id || t.albumId)
-                                .map((t: any) => [t.album_id ?? t.albumId, `/api/tracks/${t.id}/cover`])
-                        ).values()
-                    ).slice(0, 4);
-                    return { ...p, trackCovers };
-                });
-                res.json([...mappedPlaylists, ...dynamicPlaylists]);
-            }
+
+                const covers = library.getPlaylistCovers();
+                return [
+                    ...playlists.map(p => ({ ...p, coverPath: coverUrl(p), trackCovers: covers.get(Number(p.id)) ?? [] })),
+                    ...dynamicPlaylists,
+                ];
+            });
         } catch (error) {
             console.error("Error getting playlists:", error);
             res.status(500).json({ error: "Failed to get playlists" });
@@ -238,6 +212,7 @@ export function createPlaylistsRoutes(container: ServiceContainer): Router {
 
             res.json({
                 ...playlist,
+                coverPath: coverUrl(playlist),
                 tracks,
             });
         } catch (error) {

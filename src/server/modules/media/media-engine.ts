@@ -7,6 +7,8 @@ import type { StreamingService } from "../streaming/streaming.service.js";
 import { transcode, transcodeToFile, tryAcquireLiveSlot, releaseLiveSlot } from "./ffmpeg.js";
 import { NotFoundError, ServiceUnavailableError } from "../../common/errors.js";
 import { resolveSafePath } from "../../../utils/fileUtils.js";
+import { DRIVE_SERVICE } from "../storage/drive-constants.js";
+import type { GoogleDriveFolder } from "../storage/google-drive.js";
 import { audioContentType } from "../../../utils/audioUtils.js";
 
 export interface StreamOptions {
@@ -64,6 +66,9 @@ export function sendStreamResult(res: any, result: StreamResult): void {
   res.status(result.statusCode);
   if (result.stream) {
     const stream = result.stream;
+    // Without a listener an upstream failure (e.g. Google Drive dropping the
+    // connection) would crash the process; end the response instead.
+    stream.on("error", () => res.destroy());
     stream.pipe(res);
     // Free the upstream (ffmpeg) promptly when the client disconnects mid-stream,
     // so live-transcode slots are released instead of lingering until ffmpeg
@@ -81,7 +86,8 @@ export class MediaEngine {
     private database: DatabaseService,
     private musicDir: string,
     private streamingService?: StreamingService,
-    opts: MediaEngineOptions = {}
+    opts: MediaEngineOptions = {},
+    private driveFolder?: GoogleDriveFolder
   ) {
     this.opts = {
       transcodeCacheDir: opts.transcodeCacheDir || path.join(musicDir, ".transcode-cache"),
@@ -122,6 +128,11 @@ export class MediaEngine {
       if (trackPath) {
         return this.handleLocalStream(trackPath, track, options, isLosslessFallback);
       }
+    }
+
+    // 2. Handle the linked Google Drive folder
+    if (track.service === DRIVE_SERVICE && !track.file_path && this.driveFolder) {
+      return this.driveFolder.getStream(track, options.range);
     }
 
     // 3. Handle External IDs / Linked Tracks

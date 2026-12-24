@@ -717,6 +717,8 @@ export interface LibraryManager {
 	updatePlaylistDetails(id: number, name?: string, description?: string): void;
 	deletePlaylist(id: number): void;
 	getPlaylistTracks(playlistId: number): Track[];
+	/** Up to four album cover URLs per playlist id, for list collages. */
+	getPlaylistCovers(): Map<number, string[]>;
 	isTrackInPublicPlaylist(trackId: number): boolean;
 	addTrackToPlaylist(playlistId: number, trackId: number): void;
 	removeTrackFromPlaylist(playlistId: number, trackId: number): void;
@@ -756,6 +758,10 @@ export interface LibraryManager {
 	getGenreTrackCounts(
 		profile?: VisibilityProfile | ViewerContext,
 	): Map<string, number>;
+	/** Up to four album cover URLs per lowercased genre, for genre mix collages. */
+	getGenreCovers(
+		profile?: VisibilityProfile | ViewerContext,
+	): Map<string, string[]>;
 	getListeningStats(): ListeningStats;
 
 	// Maintenance

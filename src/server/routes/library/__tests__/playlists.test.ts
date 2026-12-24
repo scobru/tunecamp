@@ -25,7 +25,9 @@ describe('Playlists Routes', () => {
             getTrack: jest.fn(),
             getAlbum: jest.fn(),
             getGenres: jest.fn().mockReturnValue([]),
-            getGenreTrackCounts: jest.fn().mockReturnValue({})
+            getGenreTrackCounts: jest.fn().mockReturnValue(new Map()),
+            getGenreCovers: jest.fn().mockReturnValue(new Map()),
+            getPlaylistCovers: jest.fn().mockReturnValue(new Map([[1, ['/api/albums/5/cover']]]))
         };
 
         app = express();
@@ -155,7 +157,33 @@ describe('Playlists Routes', () => {
 
             expect(response.status).toBe(200);
             expect(mockDatabase.getPlaylists).toHaveBeenCalledTimes(2); // once for user, once for public
+            expect(response.body.map((p: any) => p.trackCovers)).toEqual([['/api/albums/5/cover'], []]);
         });
+
+        test('serves repeat reads from cache, per user, until a playlist changes', async () => {
+            const list = (user: string) => request(app).get('/api/playlists').set('x-username', user);
+            await list('cache-a');
+            await list('cache-a');
+            expect(mockDatabase.getPlaylistCovers).toHaveBeenCalledTimes(1);
+            await list('cache-b');
+            expect(mockDatabase.getPlaylistCovers).toHaveBeenCalledTimes(2);
+
+            await request(app).post('/api/playlists').send({ name: 'New' });
+            await list('cache-a');
+            expect(mockDatabase.getPlaylistCovers).toHaveBeenCalledTimes(3);
+        });
+    });
+
+    test('list and detail return a cover URL the browser can load', async () => {
+        const playlist = { id: 1, name: 'P', username: 'cover-user', coverPath: 'playlists/covers/1-ab.jpg' };
+        mockDatabase.getPlaylists.mockReturnValue([playlist]);
+        mockDatabase.getPlaylist.mockReturnValue(playlist);
+
+        const list = await request(app).get('/api/playlists').set('x-username', 'cover-user');
+        const detail = await request(app).get('/api/playlists/1').set('x-username', 'cover-user');
+
+        expect(list.body[0].coverPath).toBe('/api/playlists/1/cover?v=1-ab.jpg');
+        expect(detail.body.coverPath).toBe('/api/playlists/1/cover?v=1-ab.jpg');
     });
 
     describe('POST /api/playlists', () => {

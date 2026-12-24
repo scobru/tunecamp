@@ -8,6 +8,8 @@ export const queryKeys = {
     albums: ["albums"] as const,
     releases: ["releases"] as const,
     catalog: ["catalog"] as const,
+    playlists: ["playlists"] as const,
+    playlist: (id = "") => ["playlist", id] as const,
     tracks: (mine = false) => ["tracks", { mine }] as const,
 };
 

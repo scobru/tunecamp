@@ -1,6 +1,7 @@
 import path from "path";
 import fs from "fs-extra";
 import pLimit from "p-limit";
+import { DRIVE_SERVICE } from "../storage/drive-constants.js";
 import chokidar, { type FSWatcher } from "chokidar";
 import { parseFile } from "music-metadata";
 import { parse } from "yaml";
@@ -789,6 +790,8 @@ export class Scanner implements ScannerService {
         const filesToDelete: string[] = [];
 
         for (const t of tracksIter) {
+            // Merging deletes the loser's file: a Drive track must never replace a local one.
+            if (t.service === DRIVE_SERVICE) continue;
             const k = `${t.album_id}|${t.artist_id}|${t.title.toLowerCase().trim()}`;
             // Score: prefer tracks with album, duration, fingerprint, external_id, lyrics, lossless
             const score =
@@ -859,7 +862,7 @@ export class Scanner implements ScannerService {
     private async softMergeUntaggedDuplicates(filesToDelete: string[]) {
         const titleGroups = new Map<string, number[]>();
         for (const t of this.database.iterateTracks()) {
-            if (!t.title) continue;
+            if (!t.title || t.service === DRIVE_SERVICE) continue;
             const title = t.title.toLowerCase().trim();
             if (!title) continue;
             const durBucket = t.duration ? Math.round(t.duration) : 'x';
