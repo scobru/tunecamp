@@ -30,6 +30,11 @@ or stop sharing the folder.
   from the file's tags. A file with no album tag goes in an album named after
   its folder.
 - **Albums are private.** Listeners do not see them until you publish them.
+- **Each first-level subfolder becomes a playlist**, with all the music below it
+  in file name order. Files directly in the linked folder get no playlist. The
+  playlists are private; making one public lets listeners play its tracks. Each
+  sync brings them back in line with Drive, but keeps a name you changed and
+  local tracks you added, and does not re-create a playlist you deleted.
 - **The folder is checked every hour**, or at once with **Sync now**. New files
   are added and removed files leave the library, playlists included. If Drive
   cannot be read, the library stays as it is.
@@ -43,5 +48,5 @@ or stop sharing the folder.
 - A file replaced in place keeps its old tags. Delete the track and sync again to
   re-read them.
 
-**Disconnect** deletes the key and removes the folder's tracks from the library.
+**Disconnect** deletes the key and removes the folder's tracks and playlists from the library.
 Your files on Drive stay where they are.
