@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **The Google Drive guide link in Admin → Storage returned a 404.** It pointed to `main`, where the guide does not exist until the next release; it now follows the repository's default branch.
 - **A source that failed mid-stream could stop the server.** `sendStreamResult` had no error listener on the piped stream; it now closes the response.
 - **Links into the web app opened the home page.** `/artist/:slug`, `/note/release/:slug` and the radio RSS feed items pointed to old hash routes (`/#/artist/…`, `/#/album/…`) that the web app no longer serves; they now go to `/artists/:slug` and `/releases/:slug`.
 - **`GET /api/releases` returned `null`.** A botched merge in the AI security fix dropped the anonymous branch and the final response, and left a duplicate starred-releases loop that re-added private releases the visibility check had filtered out. Restored the intended logic.
