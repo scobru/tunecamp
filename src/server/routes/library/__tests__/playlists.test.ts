@@ -174,6 +174,18 @@ describe('Playlists Routes', () => {
         });
     });
 
+    test('list and detail return a cover URL the browser can load', async () => {
+        const playlist = { id: 1, name: 'P', username: 'cover-user', coverPath: 'playlists/covers/1-ab.jpg' };
+        mockDatabase.getPlaylists.mockReturnValue([playlist]);
+        mockDatabase.getPlaylist.mockReturnValue(playlist);
+
+        const list = await request(app).get('/api/playlists').set('x-username', 'cover-user');
+        const detail = await request(app).get('/api/playlists/1').set('x-username', 'cover-user');
+
+        expect(list.body[0].coverPath).toBe('/api/playlists/1/cover?v=1-ab.jpg');
+        expect(detail.body.coverPath).toBe('/api/playlists/1/cover?v=1-ab.jpg');
+    });
+
     describe('POST /api/playlists', () => {
         test('creates a new playlist', async () => {
             const response = await request(app)

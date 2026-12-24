@@ -82,6 +82,13 @@ describe("AI Assistant Routes", () => {
 		);
 	});
 
+	test("POST /api/ai/chat keeps the newest messages of a long conversation", async () => {
+		const messages = Array.from({ length: 11 }, (_, i) => ({ role: "user", content: `m${i}` }));
+		await request(app).post("/api/ai/chat").send({ messages });
+		const sent = mockAssistant.chat.mock.calls[0][0].map((m: any) => m.content);
+		expect(sent).toEqual(["m3", "m4", "m5", "m6", "m7", "m8", "m9", "m10"]);
+	});
+
 	test("POST /api/ai/chat exposes toolUseUnsupported flag on 400", async () => {
 		const err: any = new Error("Model does not support tool calling");
 		err.toolUseUnsupported = true;
