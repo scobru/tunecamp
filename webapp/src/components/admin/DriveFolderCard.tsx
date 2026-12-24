@@ -96,7 +96,7 @@ export const DriveFolderCard = () => {
                         <li>On Drive, share your music folder with the service account's email as Viewer.</li>
                         <li>Paste the folder link and the key here.</li>
                     </ol>
-                    <a className="link text-sm" href="https://github.com/scobru/tunecamp/blob/main/docs/google-drive.md" target="_blank" rel="noreferrer">Step-by-step guide</a>
+                    <a className="link text-sm" href="https://github.com/scobru/tunecamp/blob/HEAD/docs/google-drive.md" target="_blank" rel="noreferrer">Step-by-step guide</a>
                     <label className="block text-sm">
                         Folder link
                         <input className="input input-bordered w-full mt-1" required value={folder} onChange={e => setFolder(e.target.value)} placeholder="https://drive.google.com/drive/folders/…" />
