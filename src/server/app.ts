@@ -41,7 +41,15 @@ export function createApp(config: ServerConfig): AppSetupResult {
     app.use(securityHeaders);
     
     // API Rate limit
-    app.use('/api', rateLimit({ windowMs: 15 * 60 * 1000, max: 1000 })); 
+    // Cover images get their own, larger budget: one page of a big library shows
+    // hundreds, and sharing the budget made browsing lock the user out of the API.
+    // `ext:` covers stay on the strict one, they trigger a lookup on a third party.
+    const apiLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 1000 });
+    const coverLimit = rateLimit({ windowMs: 15 * 60 * 1000, max: 5000 });
+    app.use('/api', (req, res, next) => {
+        const isCover = req.method === 'GET' && /^\/(tracks|albums|releases|artists|playlists)\/[\w-]+\/cover$/.test(req.path);
+        return (isCover ? coverLimit : apiLimit)(req, res, next);
+    });
     app.use('/rest', rateLimit({ windowMs: 15 * 60 * 1000, max: 5000 }));
 
     // `origin: false` means the cors package sends NO Access-Control-Allow-Origin,
