@@ -6,6 +6,7 @@ import { createDatabase } from "../../core/database.js";
 import { Scanner } from "../catalog/scanner.js";
 import { MediaEngine, sendStreamResult } from "../media/media-engine.js";
 import { GoogleDriveFolder, parseFolderId } from "./google-drive.js";
+import { VisibilityProfile } from "../../common/visibility.js";
 
 const FOLDER = "root-folder-id";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -97,6 +98,58 @@ describe("GoogleDriveFolder", () => {
 		expect(await drive.sync()).toEqual({ added: 0, removed: 1, failed: 0 });
 		expect(tracks().map((t) => t.title)).toEqual(["Loose"]);
 		expect(db.db.prepare("SELECT COUNT(*) AS n FROM albums WHERE title = 'First Album'").get().n).toBe(0);
+	});
+
+	describe("playlists", () => {
+		const playlists = () => (db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS) as any[]).map((p) => ({
+			name: p.name, isPublic: p.isPublic, tracks: db.getPlaylistTracks(p.id).map((t: any) => t.title),
+		}));
+
+		beforeEach(() => {
+			tree["album-folder-1"] = [
+				{ id: "file-10", name: "10 Ten.mp3", mimeType: "audio/mpeg" },
+				{ id: "deep-folder-1", name: "Deep", mimeType: FOLDER_MIME },
+				{ id: "file-2", name: "2 Two.mp3", mimeType: "audio/mpeg" },
+			];
+			tree["deep-folder-1"] = [{ id: "file-deep", name: "Below.mp3", mimeType: "audio/mpeg" }];
+		});
+
+		it("makes one private playlist per first-level subfolder, in name order", async () => {
+			await drive.sync();
+			await drive.sync();
+			expect(playlists()).toEqual([{ name: "First Album", isPublic: 0, tracks: ["2 Two", "10 Ten", "Below"] }]);
+		});
+
+		it("follows files moved between subfolders and drops the playlist of an emptied one", async () => {
+			await drive.sync();
+			tree[FOLDER].push({ id: "album-folder-2", name: "Second", mimeType: FOLDER_MIME });
+			tree["album-folder-2"] = tree["album-folder-1"];
+			tree["album-folder-1"] = [];
+			await drive.sync();
+			expect(playlists()).toEqual([{ name: "Second", isPublic: 0, tracks: ["2 Two", "10 Ten", "Below"] }]);
+		});
+
+		it("keeps the owner's changes: new name, added local track, deletion", async () => {
+			await drive.sync();
+			const [{ id }] = db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS);
+			const { id: _id, ...copy } = db.getTrack(tracks()[0].id);
+			db.updatePlaylistDetails(id, "Mine");
+			db.addTrackToPlaylist(id, db.createTrack({ ...copy, title: "Local", file_path: "Local.mp3", service: null, external_id: null }));
+			await drive.sync();
+			expect(playlists()).toEqual([{ name: "Mine", isPublic: 0, tracks: ["Local", "2 Two", "10 Ten", "Below"] }]);
+
+			db.deletePlaylist(id);
+			await drive.sync();
+			expect(playlists()).toEqual([]);
+		});
+
+		it("removes them on disconnect", async () => {
+			await drive.sync();
+			expect(playlists()).toHaveLength(1);
+			drive.disconnect();
+			expect(playlists()).toEqual([]);
+			expect(db.getSetting("gdrivePlaylists")).toBeFalsy();
+		});
 	});
 
 	it("keeps the library when Drive cannot be read", async () => {

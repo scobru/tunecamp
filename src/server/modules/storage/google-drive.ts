@@ -11,7 +11,7 @@ import { DRIVE_KEY_SETTING, DRIVE_SERVICE } from "./drive-constants.js";
 import type { StreamResult } from "../media/media-engine.js";
 
 const EXTERNAL_ID_PREFIX = "ext:gdrive-file:";
-const SETTINGS = [DRIVE_KEY_SETTING, "gdriveFolderId", "gdriveFolderName", "gdriveLastSync"];
+const SETTINGS = [DRIVE_KEY_SETTING, "gdriveFolderId", "gdriveFolderName", "gdriveLastSync", "gdrivePlaylists"];
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const FILES_URL = "https://www.googleapis.com/drive/v3/files";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -30,6 +30,10 @@ interface DriveFile {
 	size?: string;
 	/** Folder that holds the file, filled in while walking the tree. */
 	folder: { id: string; name: string };
+	/** First-level subfolder it sits under, at any depth; its playlist. Missing for files in the root. */
+	section?: { id: string; name: string };
+	/** Path inside the linked folder, for playlist order. */
+	path: string;
 }
 
 export interface DriveSyncResult {
@@ -110,9 +114,10 @@ export class GoogleDriveFolder {
 
 	/** Forgets the key and the folder, and drops the folder's tracks from the library. */
 	disconnect(): void {
+		this.removeTracks(this.linkedTracks().map((t) => t.id));
+		this.syncPlaylists([]);
 		for (const key of SETTINGS) this.database.setSetting(key, "");
 		this.token = null;
-		this.removeTracks(this.linkedTracks().map((t) => t.id));
 	}
 
 	/** Mirrors the folder into the library: adds new files, drops the ones that are gone. */
@@ -149,6 +154,7 @@ export class GoogleDriveFolder {
 		const present = new Set(files.map((f) => EXTERNAL_ID_PREFIX + f.id));
 		const gone = this.linkedTracks().filter((t) => !present.has(t.external_id));
 		this.removeTracks(gone.map((t) => t.id));
+		this.syncPlaylists(files);
 
 		this.database.setSetting("gdriveLastSync", new Date().toISOString());
 		return { added: fresh.length - failed, removed: gone.length, failed };
@@ -187,6 +193,52 @@ export class GoogleDriveFolder {
 			AND NOT EXISTS (SELECT 1 FROM tracks WHERE tracks.album_id = albums.id)
 		`).all() as { id: number }[];
 		if (emptyAlbums.length > 0) this.database.deleteAlbumsBatch(emptyAlbums.map((a) => a.id));
+	}
+
+	/**
+	 * One private playlist per first-level subfolder, holding every track below it.
+	 * Only Drive tracks are touched, so local tracks the owner adds stay. A playlist
+	 * the owner deleted is not created again, and a renamed one keeps its name.
+	 */
+	private syncPlaylists(files: DriveFile[]): void {
+		const { db } = this.database;
+		const playlists: Record<string, number> = JSON.parse(this.database.getSetting("gdrivePlaylists") || "{}");
+		const trackIds = new Map(this.linkedTracks().map((t) => [t.external_id, t.id]));
+
+		const sections = new Map<string, { name: string; tracks: number[] }>();
+		for (const file of [...files].sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }))) {
+			const trackId = trackIds.get(EXTERNAL_ID_PREFIX + file.id);
+			if (!file.section || trackId === undefined) continue;
+			const section = sections.get(file.section.id) ?? { name: file.section.name.trim(), tracks: [] };
+			section.tracks.push(trackId);
+			sections.set(file.section.id, section);
+		}
+
+		const owner = db.prepare("SELECT username FROM admin WHERE id = ?")
+			.get(this.database.getPrimaryAdminId()) as { username: string } | undefined;
+		const clear = db.prepare(`
+			DELETE FROM playlist_tracks WHERE playlist_id = ?
+			AND track_id IN (SELECT id FROM tracks WHERE service = ? AND file_path IS NULL)
+		`);
+		const last = db.prepare("SELECT COALESCE(MAX(position), 0) AS position FROM playlist_tracks WHERE playlist_id = ?");
+		const add = db.prepare("INSERT INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)");
+
+		db.transaction(() => {
+			for (const [folderId, { name, tracks }] of sections) {
+				const id = playlists[folderId] ??= this.database.createPlaylist(name, owner?.username ?? "admin", "From Google Drive");
+				if (!this.database.getPlaylist(id)) continue;
+				clear.run(id, DRIVE_SERVICE);
+				const { position } = last.get(id) as { position: number };
+				tracks.forEach((trackId, i) => add.run(id, trackId, position + i + 1));
+			}
+			for (const [folderId, id] of Object.entries(playlists)) {
+				if (sections.has(folderId)) continue;
+				clear.run(id, DRIVE_SERVICE);
+				if (this.database.getPlaylistTracks(id).length === 0) this.database.deletePlaylist(id);
+				delete playlists[folderId];
+			}
+			this.database.setSetting("gdrivePlaylists", JSON.stringify(playlists));
+		})();
 	}
 
 	private async headers(rawKey: string): Promise<Record<string, string>> {
@@ -234,7 +286,7 @@ export class GoogleDriveFolder {
 
 	private async listAudio(rawKey: string, root: { id: string; name: string }): Promise<DriveFile[]> {
 		const audio: DriveFile[] = [];
-		const queue = [root];
+		const queue: (Pick<DriveFile, "section" | "path"> & DriveFile["folder"])[] = [{ ...root, path: "" }];
 		for (let folder = queue.shift(); folder; folder = queue.shift()) {
 			let pageToken: string | undefined;
 			do {
@@ -250,8 +302,13 @@ export class GoogleDriveFolder {
 					},
 				});
 				for (const file of data.files) {
-					if (file.mimeType === FOLDER_MIME) queue.push({ id: file.id, name: file.name });
-					else if (AUDIO_EXTENSIONS.has(path.extname(file.name).toLowerCase())) audio.push({ ...file, folder });
+					const filePath = `${folder.path}/${file.name}`;
+					if (file.mimeType === FOLDER_MIME) {
+						const child = { id: file.id, name: file.name };
+						queue.push({ ...child, section: folder.section ?? child, path: filePath });
+					} else if (AUDIO_EXTENSIONS.has(path.extname(file.name).toLowerCase())) {
+						audio.push({ ...file, folder, section: folder.section, path: filePath });
+					}
 				}
 				pageToken = data.nextPageToken;
 			} while (pageToken);

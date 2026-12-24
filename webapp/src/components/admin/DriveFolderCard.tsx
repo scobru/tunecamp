@@ -56,7 +56,7 @@ export const DriveFolderCard = () => {
     };
 
     const handleDisconnect = async () => {
-        if (!await confirm('Disconnect Google Drive? Its tracks leave the library, playlists included. Your files on Drive are not touched.')) return;
+        if (!await confirm('Disconnect Google Drive? Its tracks and the playlists made from its subfolders leave the library. Your files on Drive are not touched.')) return;
         run(API.disconnectDriveFolder, 'Disconnect failed');
     };
 
@@ -65,7 +65,7 @@ export const DriveFolderCard = () => {
     return (
         <section aria-labelledby="drive-folder-title">
             <h2 id="drive-folder-title" className="text-2xl font-bold flex items-center gap-2"><Cloud /> Google Drive Folder</h2>
-            <p className="opacity-70 text-sm">Listen to the music in one Drive folder. Read-only: nothing on Drive is ever changed, and nothing is copied here.</p>
+            <p className="opacity-70 text-sm">Listen to the music in one Drive folder. Read-only: nothing on Drive is ever changed, and nothing is copied here. Each subfolder becomes a private playlist.</p>
 
             {status.connected ? (
                 <div className="mt-4 p-4 bg-base-200/50 rounded-box border border-base-content/5 space-y-3">
