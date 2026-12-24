@@ -25,7 +25,9 @@ describe('Playlists Routes', () => {
             getTrack: jest.fn(),
             getAlbum: jest.fn(),
             getGenres: jest.fn().mockReturnValue([]),
-            getGenreTrackCounts: jest.fn().mockReturnValue({})
+            getGenreTrackCounts: jest.fn().mockReturnValue(new Map()),
+            getGenreCovers: jest.fn().mockReturnValue(new Map()),
+            getPlaylistCovers: jest.fn().mockReturnValue(new Map([[1, ['/api/albums/5/cover']]]))
         };
 
         app = express();
@@ -155,6 +157,20 @@ describe('Playlists Routes', () => {
 
             expect(response.status).toBe(200);
             expect(mockDatabase.getPlaylists).toHaveBeenCalledTimes(2); // once for user, once for public
+            expect(response.body.map((p: any) => p.trackCovers)).toEqual([['/api/albums/5/cover'], []]);
+        });
+
+        test('serves repeat reads from cache, per user, until a playlist changes', async () => {
+            const list = (user: string) => request(app).get('/api/playlists').set('x-username', user);
+            await list('cache-a');
+            await list('cache-a');
+            expect(mockDatabase.getPlaylistCovers).toHaveBeenCalledTimes(1);
+            await list('cache-b');
+            expect(mockDatabase.getPlaylistCovers).toHaveBeenCalledTimes(2);
+
+            await request(app).post('/api/playlists').send({ name: 'New' });
+            await list('cache-a');
+            expect(mockDatabase.getPlaylistCovers).toHaveBeenCalledTimes(3);
         });
     });
 

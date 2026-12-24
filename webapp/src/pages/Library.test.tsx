@@ -36,17 +36,18 @@ vi.mock('../services/api', () => ({
   },
 }));
 
-function renderLibrary(initialUrl = '/library?tab=albums') {
-  const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
-  return render(
+function renderLibrary(
+  initialUrl = '/library?tab=albums',
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
+  const view = render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[initialUrl]}>
         <Library />
       </MemoryRouter>
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }
 
 describe('Library page — Albums tab', () => {
@@ -140,5 +141,31 @@ describe('Library page — Albums tab', () => {
       expect(screen.queryByText('Waterflow')).not.toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /Albums/i })).toHaveTextContent('0');
+  });
+});
+
+describe('Library page — Playlists tab', () => {
+  it('shows the cached list at once when coming back, while refreshing it', async () => {
+    vi.mocked(useAuthStore).mockReturnValue({
+      isAuthenticated: true,
+      isInitializing: false,
+      user: { username: 'me' },
+    } as any);
+    for (const list of [API.getTracks, API.getAlbums, API.getReleases, API.getArtists]) vi.mocked(list).mockResolvedValue([]);
+    vi.mocked(API.getPlaylists).mockResolvedValueOnce([
+      { id: 1, name: 'Acid House', username: 'me', isPublic: false, trackCount: 3, trackCovers: ['/api/albums/5/cover'] } as any,
+    ]);
+
+    const { unmount, client } = renderLibrary('/library');
+    expect(await screen.findByText('Acid House')).toBeInTheDocument();
+    unmount();
+
+    vi.mocked(API.getPlaylists).mockResolvedValueOnce([
+      { id: 2, name: 'Dub Techno', username: 'me', isPublic: false, trackCount: 1 } as any,
+    ]);
+    renderLibrary('/library', client);
+    expect(screen.getByText('Acid House')).toBeInTheDocument();
+    expect(await screen.findByText('Dub Techno')).toBeInTheDocument();
+    expect(screen.queryByText('Acid House')).not.toBeInTheDocument();
   });
 });

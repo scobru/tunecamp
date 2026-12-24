@@ -7,6 +7,19 @@ import type { RemoteContentRepository } from "../../repositories/remote-content.
 import type { LibraryManager, Artist, Album, Release, Track, ReleaseTrack, Playlist } from "../database.types.js";
 import { VisibilityProfile, ViewerContext, getContextFromProfile, VisibilityGuardian, UserRole } from "../../common/visibility.js";
 
+/** Albums whose cover endpoint has a real image to serve, not the generated placeholder. */
+const ALBUMS_WITH_COVER = `
+    SELECT id FROM albums WHERE cover_path IS NOT NULL AND cover_path != ''
+    UNION SELECT album_id FROM tracks WHERE external_artwork IS NOT NULL AND external_artwork != ''
+`;
+
+/** Playlist collages show at most four album covers. */
+function addCollageCover<K>(covers: Map<K, string[]>, key: K, albumId: number): void {
+    const urls = covers.get(key) ?? [];
+    const url = `/api/albums/${albumId}/cover`;
+    if (urls.length < 4 && !urls.includes(url)) covers.set(key, [...urls, url]);
+}
+
 export function createLibraryManager(
     db: DatabaseType,
     artistRepository: ArtistRepository,
@@ -394,11 +407,11 @@ export function createLibraryManager(
         getPlaylists(u?: string, profile?: VisibilityProfile | ViewerContext): Playlist[] {
             const context = getContextFromProfile(profile);
             const po = context.role === UserRole.GUEST;
-            let sql = po ? "SELECT id, name, username, description, is_public as isPublic, cover_path as coverPath, created_at as createdAt FROM playlists WHERE is_public = 1" : "SELECT id, name, username, description, is_public as isPublic, cover_path as coverPath, created_at as createdAt FROM playlists";
+            let sql = po ? "SELECT id, name, username, description, is_public as isPublic, cover_path as coverPath, created_at as createdAt, (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = playlists.id) as trackCount FROM playlists WHERE is_public = 1" : "SELECT id, name, username, description, is_public as isPublic, cover_path as coverPath, created_at as createdAt, (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = playlists.id) as trackCount FROM playlists";
             if (u) sql += po ? " AND username = ?" : " WHERE username = ?";
             return (u ? db.prepare(sql).all(u) : db.prepare(sql).all()) as any[];
         },
-        getPlaylist: (id: number) => db.prepare("SELECT id, name, username, description, is_public as isPublic, cover_path as coverPath, created_at as createdAt FROM playlists WHERE id = ?").get(id) as any,
+        getPlaylist: (id: number) => db.prepare("SELECT id, name, username, description, is_public as isPublic, cover_path as coverPath, created_at as createdAt, (SELECT COUNT(*) FROM playlist_tracks pt WHERE pt.playlist_id = playlists.id) as trackCount FROM playlists WHERE id = ?").get(id) as any,
         createPlaylist: (n: string, u: string, d?: string, ip = false) => Number(db.prepare("INSERT INTO playlists (name, username, description, is_public) VALUES (?, ?, ?, ?)").run(n, u, d || null, ip ? 1 : 0).lastInsertRowid),
         updatePlaylistVisibility: (id: number, ip: boolean) => { db.prepare("UPDATE playlists SET is_public = ? WHERE id = ?").run(ip ? 1 : 0, id); },
         updatePlaylistCover: (id: number, p: string | null) => { db.prepare("UPDATE playlists SET cover_path = ? WHERE id = ?").run(p, id); },
@@ -408,6 +421,18 @@ export function createLibraryManager(
         },
         deletePlaylist: (id: number) => { db.prepare("DELETE FROM playlists WHERE id = ?").run(id); },
         getPlaylistTracks: (id: number) => db.prepare("SELECT t.* FROM tracks t JOIN playlist_tracks pt ON t.id = pt.track_id WHERE pt.playlist_id = ? ORDER BY pt.position").all(id) as any[],
+        getPlaylistCovers(): Map<number, string[]> {
+            const rows = db.prepare(`
+                SELECT pt.playlist_id as key, t.album_id as albumId
+                FROM playlist_tracks pt JOIN tracks t ON t.id = pt.track_id
+                WHERE t.album_id IN (${ALBUMS_WITH_COVER})
+                GROUP BY pt.playlist_id, t.album_id
+                ORDER BY MIN(pt.position)
+            `).all() as { key: number; albumId: number }[];
+            const covers = new Map<number, string[]>();
+            for (const { key, albumId } of rows) addCollageCover(covers, key, albumId);
+            return covers;
+        },
         isTrackInPublicPlaylist: (id: number) => !!db.prepare("SELECT 1 FROM playlist_tracks pt JOIN playlists p ON pt.playlist_id = p.id WHERE pt.track_id = ? AND p.is_public = 1").get(id),
         addTrackToPlaylist: (pid: number, tid: number) => { const m = db.prepare("SELECT MAX(position) as m FROM playlist_tracks WHERE playlist_id = ?").get(pid) as any; db.prepare("INSERT OR IGNORE INTO playlist_tracks (playlist_id, track_id, position) VALUES (?, ?, ?)").run(pid, tid, (m?.m || 0) + 1); },
         removeTrackFromPlaylist: (pid: number, tid: number) => { db.prepare("DELETE FROM playlist_tracks WHERE playlist_id = ? AND track_id = ?").run(pid, tid); },
@@ -595,6 +620,21 @@ export function createLibraryManager(
                 });
             });
             return counts;
+        },
+        getGenreCovers(p?: VisibilityProfile | ViewerContext): Map<string, string[]> {
+            const filter = VisibilityGuardian.getTrackFilter(getContextFromProfile(p), 'v_tracks');
+            const rows = db.prepare(`
+                SELECT genre, album_id as albumId FROM v_tracks
+                WHERE (mime_type LIKE 'audio/%' OR mime_type IS NULL) AND genre IS NOT NULL AND genre != ''
+                AND album_id IN (${ALBUMS_WITH_COVER}) AND (${filter.sql})
+                GROUP BY genre, album_id
+                ORDER BY artist_name, album_title
+            `).all(...filter.params) as { genre: string; albumId: number }[];
+            const covers = new Map<string, string[]>();
+            for (const { genre, albumId } of rows) {
+                for (const g of genre.split(',')) addCollageCover(covers, g.trim().toLowerCase(), albumId);
+            }
+            return covers;
         },
         getListeningStats: () => ({ totalPlays: 0, uniqueTracks: 0, totalListeningTime: 0, playsToday: 0, playsThisWeek: 0, playsThisMonth: 0 }),
 

@@ -1,7 +1,9 @@
 import { confirm } from '@/utils/confirm';
 import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import API from "../services/api";
+import { queryKeys } from "../hooks/queries";
 import { useAuthStore } from "../stores/useAuthStore";
 import { usePlayerStore } from "../stores/usePlayerStore";
 import {
@@ -48,31 +50,27 @@ function toPlayableTrack(t: Track | UserPlaylistTrack): Track {
 const PlaylistDetails = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [playlist, setPlaylist] = useState<Playlist | null>(null);
-  const [loading, setLoading] = useState(true);
   const [isEditingName, setIsEditingName] = useState(false);
   const [nameDraft, setNameDraft] = useState("");
   const { user, isAuthenticated, isAdminAuthenticated, isLoading: authLoading } = useAuthStore();
   const { playTrack } = usePlayerStore();
 
-  const loadPlaylist = async (playlistId: string, silent = false) => {
-    if (!silent) setLoading(true);
-    try {
-      const data = await API.getPlaylist(playlistId);
-      setPlaylist(data);
-    } catch (e) {
-      console.error(e);
-      if (!silent) navigate("/playlists");
-    } finally {
-      if (!silent) setLoading(false);
-    }
-  };
+  const queryClient = useQueryClient();
+  const queryKey = queryKeys.playlist(id);
+  // staleTime 0: show the cached playlist at once, but always check for changes made elsewhere.
+  const { data: playlist, isLoading: loading, isError, refetch } = useQuery({
+    queryKey,
+    queryFn: () => API.getPlaylist(id!),
+    // Wait for auth to finish loading so the session token is attached
+    enabled: !!id && !authLoading,
+    staleTime: 0,
+    retry: false,
+  });
+  const setPlaylist = (next: Playlist) => queryClient.setQueryData(queryKey, next);
 
   useEffect(() => {
-    // Wait for auth to finish loading so the session token is attached
-    if (id && !authLoading) loadPlaylist(id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, authLoading]);
+    if (isError && !playlist) navigate("/playlists");
+  }, [isError, playlist, navigate]);
 
   const isGenreMix = !!id?.startsWith("genre:");
   const isOwner =
@@ -89,6 +87,7 @@ const PlaylistDetails = () => {
       return;
     try {
       await API.deletePlaylist(String(playlist.id));
+      queryClient.setQueryData<Playlist[]>(queryKeys.playlists, (prev) => prev?.filter((p) => String(p.id) !== String(playlist.id)));
       notify.success("Playlist deleted successfully");
       navigate("/playlists");
     } catch (e) {
@@ -102,7 +101,7 @@ const PlaylistDetails = () => {
     if (!await confirm("Remove track from playlist?")) return;
     try {
       await API.removeTrackFromPlaylist(String(playlist.id), String(trackId));
-      loadPlaylist(String(playlist.id), true);
+      refetch();
       notify.success("Track removed from playlist");
     } catch (e) {
       console.error(e);
@@ -478,7 +477,7 @@ const PlaylistDetails = () => {
       {id && playlist && isOwner && (
         <AddTrackToUserPlaylistModal
           playlistId={id}
-          onAdded={() => id && loadPlaylist(id, true)}
+          onAdded={() => refetch()}
           existingTrackIds={playlist.tracks?.map(t => String(t.id)) || []}
           existingTracks={playlist.tracks || []}
         />

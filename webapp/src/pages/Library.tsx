@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import API from "../services/api";
@@ -35,17 +35,17 @@ const isGenreMix = (p: Playlist) =>
 
 const renderPlaylistCover = (p: Playlist, iconSize: number) => {
   const trackCovers = p.trackCovers || [];
-  if (p.coverPath) return <img src={p.coverPath} className="w-full h-full object-cover" alt="" />;
+  if (p.coverPath) return <img loading="lazy" src={p.coverPath} className="w-full h-full object-cover" alt="" />;
   if (trackCovers.length >= 4) {
     return (
       <div className="grid grid-cols-2 grid-rows-2 w-full h-full">
         {trackCovers.map((url, i) => (
-          <img key={i} src={url} className="w-full h-full object-cover" alt="" />
+          <img loading="lazy" key={i} src={url} className="w-full h-full object-cover" alt="" />
         ))}
       </div>
     );
   }
-  if (trackCovers.length > 0) return <img src={trackCovers[0]} className="w-full h-full object-cover" alt="" />;
+  if (trackCovers.length > 0) return <img loading="lazy" src={trackCovers[0]} className="w-full h-full object-cover" alt="" />;
   return <Music size={iconSize} className="text-secondary" />;
 };
 
@@ -178,8 +178,13 @@ const Library = () => {
   const setTab = (t: string) => setSearchParams({ tab: t }, { replace: true });
 
   // Playlists State
-  const [playlists, setPlaylists] = useState<Playlist[]>([]);
-  const [playlistsLoading, setPlaylistsLoading] = useState(true);
+  // staleTime 0: show the cached list at once, but always check for changes made elsewhere.
+  const { data: playlists = [], isLoading: playlistsLoading } = useQuery({
+    queryKey: queryKeys.playlists,
+    queryFn: () => API.getPlaylists(),
+    enabled: isAuthenticated,
+    staleTime: 0,
+  });
   const [playlistViewMode, setPlaylistViewMode] = useState<'grid' | 'list' | 'minimal'>('minimal');
   const [playlistSubTab, setPlaylistSubTab] = useState<'mine' | 'public'>('mine');
 
@@ -208,30 +213,8 @@ const Library = () => {
   }, [albumsQuery.data, releasesQuery.data]);
   const favArtists = useMemo(() => (artistsQuery.data ?? []).filter((a) => a.starred), [artistsQuery.data]);
 
-  // Load Playlists
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setPlaylistsLoading(false);
-      return;
-    }
-    const loadPlaylists = async () => {
-      setPlaylistsLoading(true);
-      try {
-        const data = await API.getPlaylists();
-        setPlaylists(data);
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setPlaylistsLoading(false);
-      }
-    };
-    loadPlaylists();
-    window.addEventListener("refresh-playlists", loadPlaylists);
-    return () => window.removeEventListener("refresh-playlists", loadPlaylists);
-  }, [isAuthenticated]);
-
   const handlePlaylistCreated = (newPlaylist: Playlist | UserPlaylist) => {
-    setPlaylists((prev) => {
+    queryClient.setQueryData<Playlist[]>(queryKeys.playlists, (prev = []) => {
       if (prev.some((p) => p.id === newPlaylist.id)) return prev;
       return [newPlaylist as Playlist, ...prev];
     });

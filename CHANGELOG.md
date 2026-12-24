@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **Playlists loaded slowly in the library and led to "Too many requests".** The list asked for up to four covers per playlist, each costing two API calls, even for albums with no artwork (every Google Drive album), so opening it twice could use up the 1000 requests per 15 minutes. It now asks only for covers that exist, directly and as they scroll into view; cover images have their own limit (5000 per 15 minutes; `ext:` covers stay on the API one). `GET /api/playlists` reads all covers in two queries instead of one per playlist and genre, is cached for a few seconds, and returns `trackCount` for user playlists, which was missing. The web app shows an already opened list or playlist at once and refreshes it in the background.
 - **The Google Drive guide link in Admin → Storage returned a 404.** It pointed to `main`, where the guide does not exist until the next release; it now follows the repository's default branch.
 - **A source that failed mid-stream could stop the server.** `sendStreamResult` had no error listener on the piped stream; it now closes the response.
 - **Links into the web app opened the home page.** `/artist/:slug`, `/note/release/:slug` and the radio RSS feed items pointed to old hash routes (`/#/artist/…`, `/#/album/…`) that the web app no longer serves; they now go to `/artists/:slug` and `/releases/:slug`.
