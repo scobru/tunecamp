@@ -165,6 +165,22 @@ describe('AlbumRepository', () => {
             expect(repo.getById(id)?.cover_path).toBeNull();
         });
 
+        test('rejects slugs that are not a single path segment', () => {
+            const id = repo.create(albumInput({ title: 'Safe', is_release: true }));
+            for (const slug of ['../outside', 'a/b', 'a\\b', '..', '.', '', 'a\0b', null, 5]) {
+                expect(() => repo.update(id, { slug } as any)).toThrow('Invalid release slug');
+            }
+            expect(repo.getById(id)!.slug).toBe('safe');
+            repo.update(id, { slug: 'new-slug' });
+            expect(repo.getById(id)!.slug).toBe('new-slug');
+        });
+
+        test('rejects field names that are not plain column names', () => {
+            const id = repo.create(albumInput({ title: 'Original' }));
+            expect(() => repo.update(id, { "title = 'changed', genre": 'x' } as any)).toThrow('Invalid field name');
+            expect(repo.getById(id)!.title).toBe('Original');
+        });
+
         test('sets is_public when a release is flipped to public/unlisted', () => {
             const artistId = artists.create('Opener');
             const id = repo.createRelease(albumInput({

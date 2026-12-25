@@ -1,6 +1,8 @@
 import type { Database as DatabaseType } from "better-sqlite3";
 import type { Album, Release } from "../core/database.types.js";
 import { VisibilityProfile, ViewerContext, VisibilityGuardian, getContextFromProfile } from "../common/visibility.js";
+import { BadRequestError } from "../common/errors.js";
+import { isSafeSlug } from "../common/release-dir.js";
 
 export class AlbumRepository {
     // Centralized visibility SQL fragments
@@ -384,6 +386,9 @@ export class AlbumRepository {
             // so without this guard a caller passing `{ cover_path: undefined }`
             // (e.g. match-metadata with a result lacking a cover) wiped the stored value.
             if (value === undefined) continue;
+            // Keys can come straight from a request body and end up in the SQL text.
+            if (!/^\w+$/.test(key)) throw new BadRequestError("Invalid field name");
+            if (key === 'slug' && !isSafeSlug(value)) throw new BadRequestError("Invalid release slug");
             fields.push(`${key} = ?`);
             if (key === 'external_links' && value && typeof value === 'object') {
                 values.push(JSON.stringify(value));

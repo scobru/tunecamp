@@ -7,6 +7,7 @@ import type { ActivityPubService } from "../activitypub/activitypub.service.js";
 import type { ServerConfig } from "../../core/config.js";
 import type { StorageEngine } from "../storage/storage.engine.js";
 import { getSiteHandle } from "../../core/site-actor.js";
+import { resolveReleaseDir } from "../../common/release-dir.js";
 
 export class PublishingService {
     constructor(
@@ -204,7 +205,7 @@ export class PublishingService {
      */
     private async generateReleaseYaml(release: Release): Promise<void> {
         try {
-            const releaseDir = path.join(this.config.musicDir, "releases", release.slug);
+            const releaseDir = resolveReleaseDir(this.config.musicDir, release.slug);
             await this.storage.ensureDir(releaseDir);
 
             const releaseTracks = this.db.getReleaseTracks(release.id);
