@@ -1650,6 +1650,7 @@ export function createDatabase(dbPath: string): DatabaseService {
             a.album_artist as album_artist_tag,
             a.visibility as album_visibility,
             a.status as album_status,
+            a.is_release as album_is_release,
             -- The release's distribution mode and price, so a track DTO can answer
             -- "may this be downloaded?" without a second query per row (see
             -- common/download-access.ts). Track.album_download/album_price have

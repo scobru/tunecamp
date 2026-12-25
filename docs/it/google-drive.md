@@ -53,8 +53,12 @@ chiave su Google Cloud o smetti di condividere le cartelle.
   server a te.
 - **Non disponibili per i brani di Drive**: copertine, forme d'onda, download,
   modifica dei tag nel file e la radio, che richiede file locali.
-- Un file sostituito sul posto mantiene i vecchi tag. Per rileggerli elimina il
-  brano e sincronizza di nuovo.
+- **I brani che elimini in TuneCamp restano fuori**, anche se i file sono ancora su
+  Drive. Per farli tornare, o per rileggere i tag di un file sostituito sul posto,
+  rimuovi la cartella e collegala di nuovo (se è l'unica: **Disconnect**, poi
+  ricollega; serve di nuovo la chiave JSON).
+- **Per toglierli in blocco** apri **My Catalog → Tracks**, premi **Google Drive**
+  accanto a *Select private tracks on*, poi **Batch Delete**.
 
 **Disconnect** cancella la chiave e toglie dalla libreria i brani e le playlist di tutte le cartelle.
 I tuoi file su Drive restano dove sono.

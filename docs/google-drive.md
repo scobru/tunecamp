@@ -51,8 +51,12 @@ or stop sharing the folders.
   from the server to you.
 - **Not available for Drive tracks**: cover art, waveforms, downloads, tag
   editing on the file, and the radio, which needs local files.
-- A file replaced in place keeps its old tags. Delete the track and sync again to
-  re-read them.
+- **Tracks you delete in TuneCamp stay out**, even though the files are still on
+  Drive. To bring them back, or to re-read the tags of a file replaced in place,
+  remove the folder and link it again (with a single folder: **Disconnect**, then
+  connect; you need the JSON key again).
+- **To clear them out in bulk**, open **My Catalog → Tracks**, press **Google Drive**
+  next to *Select private tracks on*, then **Batch Delete**.
 
 **Disconnect** deletes the key and removes the tracks and playlists of every folder from the library.
 Your files on Drive stay where they are.

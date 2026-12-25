@@ -158,6 +158,7 @@ export interface Track {
 	artist_wallet_address?: string;
 	effective_owner_id?: number;
 	album_status?: string;
+	album_is_release?: number | null;
 }
 
 export interface ReleaseTrack {
