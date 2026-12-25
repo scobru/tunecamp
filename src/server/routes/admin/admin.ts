@@ -1182,6 +1182,27 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 			}
 		},
 	);
+	/**
+	 * POST /api/admin/system/rotate-ap-keys
+	 * Replace the ActivityPub keys of the instance and all artists (Root Admin only)
+	 */
+	router.post(
+		"/system/rotate-ap-keys",
+		async (req: AuthenticatedRequest, res: any) => {
+			if (!req.isRootAdmin) {
+				return res
+					.status(403)
+					.json({ error: "Only root admin can rotate federation keys" });
+			}
+			try {
+				res.json(await apService.rotateActorKeys());
+			} catch (error) {
+				console.error("Error rotating AP keys:", error);
+				res.status(500).json({ error: "Failed to rotate federation keys" });
+			}
+		},
+	);
+
 
 	/**
 	 * POST /api/admin/system/rescan

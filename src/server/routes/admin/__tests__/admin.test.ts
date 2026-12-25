@@ -453,7 +453,7 @@ describe("Admin Routes Vulnerability Check", () => {
 			config: mockConfig,
 			authService: mockAuthService,
 			publishingService: mockPublishingService,
-			apService: {} as any,
+			apService: { rotateActorKeys: async () => ({ rotated: 3 }) } as any,
 			telegramBotService: {} as any,
 			metadataService: {} as any,
 			streamingService: {} as any,
@@ -462,6 +462,19 @@ describe("Admin Routes Vulnerability Check", () => {
 			maintenanceService: mockMaintenanceService,
 		} as any);
 		app.use("/admin", router);
+	});
+
+	test("only the root admin can rotate federation keys", async () => {
+		(mockAuthService.isRootAdmin as jest.Mock).mockImplementation(
+			(username: any) => username === "root",
+		);
+		const rotate = (username: string) =>
+			request(app).post("/admin/system/rotate-ap-keys").set("x-username", username);
+
+		expect((await rotate("other")).status).toBe(403);
+		const res = await rotate("root");
+		expect(res.status).toBe(200);
+		expect(res.body).toEqual({ rotated: 3 });
 	});
 
 	test("Non-root admin CANNOT change root admin password", async () => {

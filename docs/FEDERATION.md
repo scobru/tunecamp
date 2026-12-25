@@ -97,6 +97,14 @@ valid RSA key pair and broadcasts a signed `Update(Person)` to followers and the
 relay, forcing remotes to re-fetch the actor document and replace the cached key.
 The action is idempotent and safe to re-run.
 
+### Replacing keys that may have leaked
+
+**Admin → Identity → Site Actor → "Rotate all keys"** (`POST /api/admin/system/rotate-ap-keys`,
+root admin only) generates new key pairs for the instance actor and every artist, then
+broadcasts a signed `Update` to followers. Followers and posts are kept. A remote server
+that still caches the old key may reject deliveries until it fetches the new one; rerun
+"Refresh federation" for that artist if it persists. Old backups still contain the old keys.
+
 ---
 
 ## What the Inbox Accepts

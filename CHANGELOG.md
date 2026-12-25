@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 
 ### Security
 
+- **Artist federation keys and Stripe account ids are no longer included in API responses.** The artist, search and top-artists endpoints now leave out these server-only fields. **After updating, a root admin should open Admin → Identity and press "Rotate all keys"**, a new action that replaces the ActivityPub keys of the instance and all artists and announces the new ones to followers. See `docs/FEDERATION.md`.
 - **Security fixes for the AI Library Assistant and public profile endpoints**, per the Controllo di sicurezza review: (1) `GET /api/releases` no longer exposes starred private/draft releases to other users; (2) `toCaller()` no longer treats `super_user` as admin, so Curators cannot access admin-only AI tools or system actions; (3) `downloadImageSafely()` rejects non-image Content-Type and non-image magic bytes instead of trusting Content-Length; (4) `/api/ai/chat` gets a dedicated rate limit (30 req/min), caps the message list (8) and truncates each message (2000 chars); (5) `canAccessTrack`/`canAccessAlbum` deny access when the item is explicitly owned by another user, even if the artist_id link matches; (6) the Zen public profile endpoint filters private artists/unlisted items from liked/followed data, and `PATCH /api/auth/profile` rejects non-unique aliases.
 
 ### Fixed
