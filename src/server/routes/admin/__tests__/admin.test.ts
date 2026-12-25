@@ -523,6 +523,36 @@ describe("Admin Routes Vulnerability Check", () => {
 		expect(mockAuthService.changePassword).not.toHaveBeenCalled();
 	});
 
+	test("Root admin CANNOT change own password via admin password endpoint", async () => {
+		const admins = [
+			{
+				id: 1,
+				username: "root",
+				is_root: true,
+				artist_id: null,
+				created_at: "",
+				artist_name: null,
+			},
+		];
+
+		(mockAuthService.listAdmins as jest.Mock).mockReturnValue(admins);
+		(mockAuthService.isRootAdmin as jest.Mock).mockImplementation(
+			(username) => username === "root",
+		);
+		(mockAuthService.changePassword as jest.Mock).mockImplementation(
+			async () => {},
+		);
+
+		const response = await request(app)
+			.put("/admin/system/users/1/password")
+			.set("x-username", "root")
+			.send({ password: "newpassword123" });
+
+		expect(response.status).toBe(403);
+		expect(response.body.error).toMatch(/TUNECAMP_ADMIN_PASS/i);
+		expect(mockAuthService.changePassword).not.toHaveBeenCalled();
+	});
+
 	test("Root admin CAN change other admin password", async () => {
 		const admins = [
 			{

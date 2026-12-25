@@ -7,6 +7,7 @@
     "secureInstanceTitle": "Secure your instance",
     "secureAccountTitle": "Secure your account",
     "defaultPasswordPrompt": "You are currently using the default password. Let's change it to something secure before you proceed.",
+    "envPasswordPrompt": "The root admin account is still using a default password. Root admin passwords cannot be changed from the frontend — set TUNECAMP_ADMIN_PASS in your .env (or server environment) and restart TuneCamp.",
     "tempPasswordPrompt": "You are using a temporary password. Choose a new one to continue.",
     "currentPassword": "Current Password",
     "newPassword": "New Password",

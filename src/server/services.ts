@@ -87,7 +87,7 @@ export async function bootstrapServices(
 		const adminUser = config.adminUser || "admin";
 		if (await authService.isDefaultPassword(adminUser)) {
 			warnings.push(
-				`Admin account '${adminUser}' is still using a default/weak password. Change it now (or set TUNECAMP_ADMIN_PASS).`,
+				`Admin account '${adminUser}' is still using a default/weak password. Set TUNECAMP_ADMIN_PASS in your environment and restart.`,
 			);
 		}
 		// No CORS warning here on purpose. An unset TUNECAMP_CORS_ORIGINS makes

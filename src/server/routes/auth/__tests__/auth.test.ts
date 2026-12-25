@@ -211,6 +211,19 @@ describe("Auth Routes", () => {
 			expect(mockAuthService.changePassword).not.toHaveBeenCalled();
 		});
 
+		test("returns 403 when root admin tries to change password from UI", async () => {
+			mockAuthService.isRootAdmin.mockReturnValue(true);
+
+			const res = await request(app).post("/api/auth/password").send({
+				currentPassword: "OldPassword123!",
+				newPassword: "NewPassword123!",
+			});
+
+			expect(res.status).toBe(403);
+			expect(res.body.error).toMatch(/TUNECAMP_ADMIN_PASS/i);
+			expect(mockAuthService.changePassword).not.toHaveBeenCalled();
+		});
+
 		test("successfully changes password and returns new token", async () => {
 			mockAuthService.authenticateUser.mockResolvedValue({
 				success: true,
@@ -235,7 +248,7 @@ describe("Auth Routes", () => {
 	});
 
 	describe("POST /api/auth/password (integration, real auth service)", () => {
-		test("persists the new password: old one stops working, new one authenticates", async () => {
+		test("blocks root admin password change and persists non-root password changes", async () => {
 			const sqlite3 = (await import("better-sqlite3")).default;
 			const { createAuthService } = await import(
 				"../../../modules/auth/auth.service.js"
@@ -263,6 +276,21 @@ describe("Auth Routes", () => {
 			);
 			await realAuthService.init();
 
+			const created = await realAuthService.createUser(
+				"alice",
+				"OldAlicePass123!",
+				null,
+				1024,
+				UserRole.NORMAL_USER,
+			);
+
+			let currentUser: { username: string; role: UserRole; userId: number; isRootAdmin: boolean } = {
+				username: "admin",
+				role: UserRole.ROOT_ADMIN,
+				userId: 1,
+				isRootAdmin: true,
+			};
+
 			const integrationApp = express();
 			integrationApp.use(express.json());
 			integrationApp.use(
@@ -271,33 +299,47 @@ describe("Auth Routes", () => {
 					authService: realAuthService,
 					authMiddleware: {
 						requireAdmin: (req: any, _res: any, next: any) => {
-							req.username = "admin";
-							req.role = UserRole.ROOT_ADMIN;
-							req.userId = 1;
+							Object.assign(req, currentUser);
 							next();
 						},
 						requireUser: (req: any, _res: any, next: any) => {
-							req.username = "admin";
-							req.role = UserRole.ROOT_ADMIN;
-							req.userId = 1;
+							Object.assign(req, currentUser);
 							next();
 						},
 					},
 				} as any),
 			);
 
+			// Root admin cannot change password via POST /api/auth/password
+			const rootRes = await request(integrationApp)
+				.post("/api/auth/password")
+				.send({
+					currentPassword: "tunecamp",
+					newPassword: "BrandNewPassword123!",
+				});
+			expect(rootRes.status).toBe(403);
+			expect(await realAuthService.authenticateUser("admin", "tunecamp")).toBeTruthy();
+
+			// Non-root user CAN change password via POST /api/auth/password
+			currentUser = {
+				username: "alice",
+				role: UserRole.NORMAL_USER,
+				userId: created.id,
+				isRootAdmin: false,
+			};
+
 			// A session opened before the change, e.g. one an attacker stole.
-			const before = await realAuthService.authenticateUser("admin", "tunecamp");
+			const before = await realAuthService.authenticateUser("alice", "OldAlicePass123!");
 			const oldToken = realAuthService.generateToken({
-				isAdmin: true, username: "admin", artistId: null, role: UserRole.ROOT_ADMIN,
-				isActive: true, userId: 1, tokenVersion: before ? before.tokenVersion : 0,
+				isAdmin: false, username: "alice", artistId: null, role: UserRole.NORMAL_USER,
+				isActive: true, userId: created.id, tokenVersion: before ? before.tokenVersion : 0,
 			});
 			expect(await realAuthService.verifyToken(oldToken)).not.toBeNull();
 
 			const res = await request(integrationApp)
 				.post("/api/auth/password")
 				.send({
-					currentPassword: "tunecamp",
+					currentPassword: "OldAlicePass123!",
 					newPassword: "BrandNewPassword123!",
 				});
 
@@ -317,13 +359,13 @@ describe("Auth Routes", () => {
 			expect(await realAuthService.verifyToken(res.body.token)).toBeNull();
 
 			const oldAuth = await realAuthService.authenticateUser(
-				"admin",
-				"tunecamp",
+				"alice",
+				"OldAlicePass123!",
 			);
 			expect(oldAuth && oldAuth.success).toBeFalsy();
 
 			const newAuth = await realAuthService.authenticateUser(
-				"admin",
+				"alice",
 				"BrandNewPassword123!",
 			);
 			expect(newAuth && newAuth.success).toBe(true);

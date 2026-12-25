@@ -2738,6 +2738,17 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 					return res.status(404).json({ error: "User not found" });
 				}
 
+				if (
+					admin.is_root ||
+					admin.id === 1 ||
+					authService.isRootAdmin(admin.username)
+				) {
+					return res.status(403).json({
+						error:
+							"Root admin password is managed via TUNECAMP_ADMIN_PASS environment variable and cannot be changed from the web interface.",
+					});
+				}
+
 				// Permission Check
 				// Only root admin can change other users' passwords
 				const isRoot = req.isRootAdmin;

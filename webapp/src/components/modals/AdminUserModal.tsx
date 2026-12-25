@@ -27,6 +27,7 @@ export const AdminUserModal = ({
 	const [initialIsActive, setInitialIsActive] = useState(true);
 	const [storageQuota, setStorageQuota] = useState<number>(0);
 	const [isEditMode, setIsEditMode] = useState(false);
+	const [editingIsRoot, setEditingIsRoot] = useState(false);
 
 	// Publishing requires Curator+ with an artist link: listeners are
 	// consumers, so changing the role to Listener clears the artist link.
@@ -95,6 +96,13 @@ export const AdminUserModal = ({
 					userToEdit.storage_quota !== undefined ? userToEdit.storage_quota : 0,
 				);
 				setIsEditMode(true);
+				setEditingIsRoot(
+					Boolean(
+						userToEdit.is_root ||
+							String(userToEdit.id) === "1" ||
+							userToEdit.role === "root_admin",
+					),
+				);
 
 				dialogRef.current.dataset.userId = userToEdit.id;
 				dialogRef.current.dataset.mode = "edit";
@@ -108,6 +116,7 @@ export const AdminUserModal = ({
 				setInitialIsActive(true);
 				setStorageQuota(1024 * 1024 * 1024); // default 1GB for new users
 				setIsEditMode(false);
+				setEditingIsRoot(false);
 				dialogRef.current.dataset.mode = "create";
 			}
 			setError("");
@@ -141,7 +150,7 @@ export const AdminUserModal = ({
 			if (mode === "edit" && targetUserId) {
 				// ponytail: password goes to the dedicated /password endpoint —
 				// PUT /system/users/:id silently ignores a `password` field.
-				if (password) {
+				if (password && !editingIsRoot) {
 					await API.resetUserPassword(targetUserId, password);
 				}
 				await API.updateUser(targetUserId, payload);
@@ -203,26 +212,36 @@ export const AdminUserModal = ({
 						/>
 					</div>
 
-					<div className="form-control">
-						<label className="label">
-							<span className="label-text">
-								Password
-								{dialogRef.current?.dataset.mode === "edit" && (
-									<span className="opacity-50 text-xs font-normal ml-2">
-										(Leave blank to keep current)
-									</span>
-								)}
+					{isEditMode && editingIsRoot ? (
+						<div role="alert" className="alert alert-info alert-soft text-xs">
+							<span>
+								Root admin password is managed via{" "}
+								<code className="font-mono font-bold">TUNECAMP_ADMIN_PASS</code>{" "}
+								in your server environment and cannot be changed from the UI.
 							</span>
-						</label>
-						<input
-							type="password"
-							className="input input-bordered w-full"
-							value={password}
-							onChange={(e) => setPassword(e.target.value)}
-							// Required only on create
-							required={dialogRef.current?.dataset.mode !== "edit"}
-						/>
-					</div>
+						</div>
+					) : (
+						<div className="form-control">
+							<label className="label">
+								<span className="label-text">
+									Password
+									{isEditMode && (
+										<span className="opacity-50 text-xs font-normal ml-2">
+											(Leave blank to keep current)
+										</span>
+									)}
+								</span>
+							</label>
+							<input
+								type="password"
+								className="input input-bordered w-full"
+								value={password}
+								onChange={(e) => setPassword(e.target.value)}
+								// Required only on create
+								required={!isEditMode}
+							/>
+						</div>
+					)}
 
 					<div className="form-control">
 						<label className="label">

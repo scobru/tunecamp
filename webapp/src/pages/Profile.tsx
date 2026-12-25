@@ -549,7 +549,7 @@ const Profile = () => {
 							</div>
 
 							<ChangePasswordCard />
-							<SecurityQuestionsCard />
+							{!user?.isRootAdmin && <SecurityQuestionsCard />}
 
 							{/* Subsonic apps can't use the account password, so every account gets this. */}
 							<SubsonicPasswordCard />

@@ -186,6 +186,13 @@ export function createAuthRoutes(container: ServiceContainer): Router {
 					return res.status(401).json({ error: "User context not found" });
 				}
 
+				if (req.isRootAdmin || authService.isRootAdmin(username)) {
+					return res.status(403).json({
+						error:
+							"Root admin password is managed via TUNECAMP_ADMIN_PASS environment variable and cannot be changed from the web interface.",
+					});
+				}
+
 				if (!currentPassword || !newPassword) {
 					return res.status(400).json({
 						error: "Current and new password required",
@@ -344,6 +351,15 @@ export function createAuthRoutes(container: ServiceContainer): Router {
 		authMiddleware.requireUser,
 		async (req: AuthenticatedRequest, res) => {
 			try {
+				if (
+					req.isRootAdmin ||
+					(req.username && authService.isRootAdmin(req.username))
+				) {
+					return res.status(403).json({
+						error:
+							"Root admin password is managed via TUNECAMP_ADMIN_PASS environment variable.",
+					});
+				}
 				const { q1, a1, q2, a2 } = req.body;
 				// a1 and a2 can now be encrypted payloads instead of answers
 				if (!q1 || !a1 || !q2 || !a2)
