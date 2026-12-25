@@ -23,6 +23,7 @@ const mockScanner = {
 describe('Upload Routes - Security Check', () => {
     let app: express.Express;
     let tempMusicDir: string;
+    let mockStorageEngine: any;
 
     beforeEach(async () => {
         jest.clearAllMocks();
@@ -52,7 +53,9 @@ describe('Upload Routes - Security Check', () => {
             next();
         });
 
-        const mockStorageEngine = {
+        mockStorageEngine = {
+            ensureDir: jest.fn().mockResolvedValue(undefined as never),
+            move: jest.fn().mockResolvedValue(undefined as never),
             remove: jest.fn().mockResolvedValue(undefined as never),
             pathExists: jest.fn().mockResolvedValue(true as never),
             writeFile: jest.fn().mockResolvedValue(undefined as never),
@@ -112,6 +115,26 @@ describe('Upload Routes - Security Check', () => {
 
         expect(response.status).toBe(403);
         expect(mockDatabase.addTrackToRelease).not.toHaveBeenCalled(); // Track should NOT be linked
+    });
+
+    test.each([
+        ['/tracks', 'files', 'song.mp3'],
+        ['/cover', 'file', 'cover.png'],
+        ['/additional-artworks', 'files', 'page.png'],
+    ])('POST %s never writes outside musicDir/releases when the stored slug is unsafe', async (route, field, filename) => {
+        (mockDatabase.getReleaseBySlug as jest.Mock).mockReturnValue({
+            id: 1, title: 'Mine', slug: '../../outside', artist_id: 1, owner_id: 11
+        });
+        mockStorageEngine.pathExists.mockResolvedValue(false); // no filename collision
+
+        const response = await request(app)
+            .post(`/upload${route}`)
+            .field('releaseSlug', '../../outside')
+            .attach(field, Buffer.from('content'), filename);
+
+        expect(response.status).toBeGreaterThanOrEqual(400);
+        expect(mockStorageEngine.ensureDir).not.toHaveBeenCalled();
+        expect(mockStorageEngine.move).not.toHaveBeenCalled();
     });
 });
 

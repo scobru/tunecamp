@@ -11,6 +11,8 @@ import { serveCachedList, invalidateListCacheOnMutation } from "../../common/lis
 import path from "path";
 import fs from "fs-extra";
 import { getPlaceholderSVG } from "../../../utils/audioUtils.js";
+import { resolveSafePath } from "../../../utils/fileUtils.js";
+import { resolveReleaseDir } from "../../common/release-dir.js";
 
 interface CreateReleaseBody {
     title: string;
@@ -467,8 +469,8 @@ export function createReleaseRouter(container: ServiceContainer): Router {
                 if (releaseCoverPath.startsWith('http')) {
                     return res.redirect(releaseCoverPath);
                 }
-                const coverPath = path.join(musicDir, releaseCoverPath);
-                if (await fs.pathExists(coverPath)) {
+                const coverPath = resolveSafePath(musicDir, releaseCoverPath);
+                if (coverPath && await fs.pathExists(coverPath)) {
                     return res.sendFile(path.resolve(coverPath), { maxAge: 0 });
                 }
             }
@@ -510,7 +512,7 @@ export function createReleaseRouter(container: ServiceContainer): Router {
             }
 
             // The files are placed in: musicDir/releases/<slug>/artwork/<filename>
-            const artworkPath = path.join(musicDir, "releases", release.slug, "artwork", filename);
+            const artworkPath = path.join(resolveReleaseDir(musicDir, release.slug), "artwork", filename);
             if (await fs.pathExists(artworkPath)) {
                 return res.sendFile(path.resolve(artworkPath), { maxAge: 86400000 });
             }

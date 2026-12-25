@@ -14,6 +14,7 @@ import type { StorageEngine } from "../../modules/storage/storage.engine.js";
 import { createAuthMiddleware } from "../../middleware/auth.js";
 import { discardUploadOnError } from "../../middleware/uploads.js";
 import { VisibilityGuardian } from "../../common/visibility.js";
+import { resolveReleaseDir } from "../../common/release-dir.js";
 
 /** Ceiling for a single uploaded file, shared by the upload and inspect routes. */
 const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024; // 1GB
@@ -472,8 +473,7 @@ export function createUploadRoutes(container: ServiceContainer): Router {
 
             if (release) {
                 // SECURITY: Use release.slug from DB, not req.body.releaseSlug
-                const safeSlug = release.slug;
-                destDir = path.join(musicDir, "releases", safeSlug);
+                destDir = resolveReleaseDir(musicDir, release.slug);
             } else {
                 destDir = path.join(musicDir, "tracks");
             }
@@ -719,8 +719,7 @@ export function createUploadRoutes(container: ServiceContainer): Router {
 
                 // 1. Determine target directory: musicDir/releases/<slug>/artwork/
                 // SECURITY: Use targetItem.slug (from DB) instead of req.body.releaseSlug to prevent path traversal
-                const safeSlug = targetItem.slug;
-                const releaseDir = path.join(musicDir, "releases", safeSlug);
+                const releaseDir = resolveReleaseDir(musicDir, targetItem.slug);
                 const artworkDir = path.join(releaseDir, "artwork");
                 await storage.ensureDir(artworkDir);
 
@@ -837,8 +836,7 @@ export function createUploadRoutes(container: ServiceContainer): Router {
             }
 
             // 1. Determine target directory: musicDir/releases/<slug>/artwork/
-            const safeSlug = targetItem.slug;
-            const releaseDir = path.join(musicDir, "releases", safeSlug);
+            const releaseDir = resolveReleaseDir(musicDir, targetItem.slug);
             const artworkDir = path.join(releaseDir, "artwork");
             await storage.ensureDir(artworkDir);
 
