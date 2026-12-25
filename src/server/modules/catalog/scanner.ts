@@ -2,6 +2,7 @@ import path from "path";
 import fs from "fs-extra";
 import pLimit from "p-limit";
 import { DRIVE_SERVICE } from "../storage/drive-constants.js";
+import type { GoogleDriveFolder } from "../storage/google-drive.js";
 import chokidar, { type FSWatcher } from "chokidar";
 import { parseFile } from "music-metadata";
 import { parse } from "yaml";
@@ -167,7 +168,7 @@ export interface ScanResult {
 }
 
 export interface ScannerService {
-    scanDirectory(dir: string, onProgress?: (processed: number, total: number) => void): Promise<ScanResult>;
+    scanDirectory(dir: string, onProgress?: (processed: number, total: number, message?: string) => void): Promise<ScanResult>;
     startWatching(dir: string): void;
     stopWatching(): void;
     processAudioFile(filePath: string, musicDir: string, overrideArtistId?: number, ownerId?: number, overrideAlbumId?: number, suggestedCoverPath?: string, metadataHints?: { artist?: string, album?: string, year?: number, title?: string, genre?: string, trackNum?: number, version?: string }): Promise<{ originalPath: string, success: boolean, message: string, convertedPath?: string, trackId?: number, queuedConversion?: boolean } | null>;
@@ -201,7 +202,8 @@ export class Scanner implements ScannerService {
     constructor(
         private database: DatabaseService,
         private storage: StorageEngine,
-        private catalogService?: CatalogService
+        private catalogService?: CatalogService,
+        private driveFolder?: GoogleDriveFolder
     ) {
         this.lookupPrimaryAdmin();
         this.librarySync = new LibrarySync(database, this.primaryAdminId);
@@ -636,7 +638,7 @@ export class Scanner implements ScannerService {
         }
     }
 
-    public async scanDirectory(dir: string, onProgress?: (processed: number, total: number) => void): Promise<ScanResult> {
+    public async scanDirectory(dir: string, onProgress?: (processed: number, total: number, message?: string) => void): Promise<ScanResult> {
         if (this.isScanning) return this.pendingScan || Promise.resolve({ successful: [], failed: [] });
         this.musicDirectory = dir;
         this.isScanning = true;
@@ -667,65 +669,93 @@ export class Scanner implements ScannerService {
         }
     }
 
-    private async doScan(dir: string, onProgress?: (processed: number, total: number) => void): Promise<ScanResult> {
-        if (!(await this.storage.pathExists(dir))) return { successful: [], failed: [] };
-        await this.mapFoldersToExistingAlbums();
-        const audioFiles: string[] = [], yamlFiles: string[] = [];
-        const walkDir = async (currentDir: string) => {
-            const entries = await this.storage.readdir(currentDir, { withFileTypes: true });
-            for (const entry of entries) {
-                // Skip hidden directories (e.g. ".wav", ".git", ".trash"): files
-                // dropped there are not part of the curated library and scanning
-                // them creates orphan/duplicate tracks the dedup chain can't catch.
-                if (entry.isDirectory() && entry.name.startsWith(".")) continue;
-                const full = path.join(currentDir, entry.name);
-                if (entry.isDirectory()) await walkDir(full);
-                else if (entry.isFile()) {
-                    const ext = path.extname(entry.name).toLowerCase();
-                    if (AUDIO_EXTENSIONS.includes(ext) || GENERIC_EXTENSIONS.includes(ext)) {
-                        if (!isArtworkOrAvatar(full)) {
-                            audioFiles.push(full);
-                        }
-                    }
-                    else if (ext === ".yaml" || ext === ".yml") yamlFiles.push(full);
-                }
-            }
-        };
-        await walkDir(dir);
-        const knownFiles = new Set<string>();
-        for (const f of audioFiles) knownFiles.add(this.normalizePath(f, dir).toLowerCase());
+    private async doScan(dir: string, onProgress?: (processed: number, total: number, message?: string) => void): Promise<ScanResult> {
+        const dirExists = await this.storage.pathExists(dir);
+        const driveConnected = !!this.driveFolder?.getStatus().connected;
+        if (!dirExists && !driveConnected) return { successful: [], failed: [] };
 
-        for (const f of yamlFiles.filter(f => f.endsWith("artist.yaml") || f.endsWith("catalog.yaml"))) {
-            await this.processGlobalConfigs(path.dirname(f), dir);
-        }
-        const releaseConfigs = yamlFiles.filter(f => f.endsWith("release.yaml"));
-        for (let i = 0; i < releaseConfigs.length; i += 50) {
-            await Promise.all(releaseConfigs.slice(i, i + 50).map(f => this.processReleaseConfig(f, dir)));
-        }
-        
         const successful: any[] = [], failed: any[] = [];
-        const limit = pLimit(10);
-        let processedFiles = 0;
-        await Promise.all(audioFiles.map(file => limit(async () => {
-            const result = await this.processAudioFile(file, dir, undefined, this.primaryAdminId || undefined);
-            if (result) {
-                if (result.success) successful.push(result); else failed.push(result);
-                if (result.queuedConversion && ['.wav', '.flac'].includes(path.extname(file).toLowerCase())) {
-                    knownFiles.add(this.normalizePath(file.replace(/\.[^/.]+$/, ".mp3"), dir).toLowerCase());
+
+        if (dirExists) {
+            await this.mapFoldersToExistingAlbums();
+            const audioFiles: string[] = [], yamlFiles: string[] = [];
+            const walkDir = async (currentDir: string) => {
+                const entries = await this.storage.readdir(currentDir, { withFileTypes: true });
+                for (const entry of entries) {
+                    // Skip hidden directories (e.g. ".wav", ".git", ".trash"): files
+                    // dropped there are not part of the curated library and scanning
+                    // them creates orphan/duplicate tracks the dedup chain can't catch.
+                    if (entry.isDirectory() && entry.name.startsWith(".")) continue;
+                    const full = path.join(currentDir, entry.name);
+                    if (entry.isDirectory()) await walkDir(full);
+                    else if (entry.isFile()) {
+                        const ext = path.extname(entry.name).toLowerCase();
+                        if (AUDIO_EXTENSIONS.includes(ext) || GENERIC_EXTENSIONS.includes(ext)) {
+                            if (!isArtworkOrAvatar(full)) {
+                                audioFiles.push(full);
+                            }
+                        }
+                        else if (ext === ".yaml" || ext === ".yml") yamlFiles.push(full);
+                    }
                 }
+            };
+            await walkDir(dir);
+            const knownFiles = new Set<string>();
+            for (const f of audioFiles) knownFiles.add(this.normalizePath(f, dir).toLowerCase());
+
+            for (const f of yamlFiles.filter(f => f.endsWith("artist.yaml") || f.endsWith("catalog.yaml"))) {
+                await this.processGlobalConfigs(path.dirname(f), dir);
             }
-            processedFiles++;
-            if (onProgress && processedFiles % 50 === 0) {
-                onProgress(Math.min(processedFiles, audioFiles.length), audioFiles.length);
+            const releaseConfigs = yamlFiles.filter(f => f.endsWith("release.yaml"));
+            for (let i = 0; i < releaseConfigs.length; i += 50) {
+                await Promise.all(releaseConfigs.slice(i, i + 50).map(f => this.processReleaseConfig(f, dir)));
             }
-            if (processedFiles % 100 === 0 && (global as any).gc) (global as any).gc();
-        })));
-        if (onProgress && processedFiles % 50 !== 0) {
-            onProgress(processedFiles, audioFiles.length);
+            
+            const limit = pLimit(10);
+            let processedFiles = 0;
+            await Promise.all(audioFiles.map(file => limit(async () => {
+                const result = await this.processAudioFile(file, dir, undefined, this.primaryAdminId || undefined);
+                if (result) {
+                    if (result.success) successful.push(result); else failed.push(result);
+                    if (result.queuedConversion && ['.wav', '.flac'].includes(path.extname(file).toLowerCase())) {
+                        knownFiles.add(this.normalizePath(file.replace(/\.[^/.]+$/, ".mp3"), dir).toLowerCase());
+                    }
+                }
+                processedFiles++;
+                if (onProgress && processedFiles % 50 === 0) {
+                    onProgress(Math.min(processedFiles, audioFiles.length), audioFiles.length);
+                }
+                if (processedFiles % 100 === 0 && (global as any).gc) (global as any).gc();
+            })));
+            if (onProgress && processedFiles % 50 !== 0) {
+                onProgress(processedFiles, audioFiles.length);
+            }
+
+            await this.deduplicateLibraryTracks();
+            await this.cleanupStaleLibraryTracks(dir, knownFiles);
         }
 
-        await this.deduplicateLibraryTracks();
-        await this.cleanupStaleLibraryTracks(dir, knownFiles);
+        if (driveConnected && this.driveFolder) {
+            onProgress?.(0, 0, "Reading Google Drive folders…");
+            try {
+                const driveResult = await this.driveFolder.sync(
+                    (done, total) => onProgress?.(done, total, `Scanning Google Drive: ${done}/${total} files`),
+                    { rescan: true },
+                );
+                for (let i = 0; i < driveResult.added; i++) {
+                    successful.push({ originalPath: "google-drive", message: "Google Drive track added" });
+                }
+                for (let i = 0; i < driveResult.updated; i++) {
+                    successful.push({ originalPath: "google-drive", message: "Google Drive track refreshed" });
+                }
+                for (let i = 0; i < driveResult.failed; i++) {
+                    failed.push({ originalPath: "google-drive", message: "Google Drive track metadata read failed" });
+                }
+            } catch (error: any) {
+                console.warn(`[Scanner] Google Drive rescan failed: ${error?.message || error}`);
+                failed.push({ originalPath: "google-drive", message: error?.message || String(error) });
+            }
+        }
 
         await this.librarySync.cleanupEmptyEntities();
         this.clearCaches();

@@ -379,8 +379,8 @@ export function createMcpServer(
                     const musicDir = config.musicDir;
                     const started = taskManager.run("library-rescan", async () => {
                         console.log(`🔍 [MCP] Starting manual library scan: ${musicDir}`);
-                        const result = await scannerService.scanDirectory(musicDir, (processed, total) => {
-                            taskManager.updateProgress("library-rescan", processed, total, `Scanning library: ${processed}/${total} files`);
+                        const result = await scannerService.scanDirectory(musicDir, (processed, total, message) => {
+                            taskManager.updateProgress("library-rescan", processed, total, message || `Scanning library: ${processed}/${total} files`);
                         });
                         console.log(`✅ [MCP] Scan complete. Processed ${result.successful.length} files.`);
                         return { processed: result.successful.length, failed: result.failed.length };

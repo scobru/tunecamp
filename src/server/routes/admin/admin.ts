@@ -460,7 +460,7 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 		next();
 	};
 	const requireDriveIdle = (_req: AuthenticatedRequest, res: any, next: any) => {
-		if (taskManager.isRunning(DRIVE_TASK)) {
+		if (taskManager.isRunning(DRIVE_TASK) || driveFolder?.isSyncing?.()) {
 			return res.status(409).json({ error: "A Google Drive sync is running, try again when it ends" });
 		}
 		next();
@@ -1229,12 +1229,12 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 				console.log(`🔍 [Admin] Starting manual library scan: ${musicDir}`);
 				const result = await scanner.scanDirectory(
 					musicDir,
-					(processed, total) => {
+					(processed, total, message) => {
 						taskManager.updateProgress(
 							"library-rescan",
 							processed,
 							total,
-							`Scanning library: ${processed}/${total} files`,
+							message || `Scanning library: ${processed}/${total} files`,
 						);
 					},
 				);

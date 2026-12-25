@@ -51,7 +51,7 @@ export class ScannerService {
     /**
      * Proxies to the local scanner for backward compatibility with admin routes.
      */
-    async scanDirectory(dir: string, onProgress?: (processed: number, total: number) => void): Promise<any> {
+    async scanDirectory(dir: string, onProgress?: (processed: number, total: number, message?: string) => void): Promise<any> {
         return this.getLocalScanner().scanDirectory(dir, onProgress);
     }
 

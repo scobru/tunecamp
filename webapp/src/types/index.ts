@@ -535,7 +535,7 @@ export interface DriveFolderStatus {
 	sync: {
 		status: "running" | "completed" | "failed";
 		error: string | null;
-		result: { added: number; removed: number; failed: number } | null;
+		result: { added: number; updated?: number; removed: number; failed: number } | null;
 		progress?: { current: number; total: number };
 	} | null;
 }

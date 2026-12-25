@@ -30,10 +30,12 @@ or stop sharing the folders.
 
 ## What to expect
 
-- **Subfolders are included.** Title, artist, album, track number and year come
-  from the file's tags. A file with no album tag goes in an album named after
-  its folder.
-- **Albums are private.** Listeners do not see them until you publish them.
+- **Subfolders are included.** Title, artist, album, track number, year and
+  genre come from the file's tags. Albums are created only when the file carries
+  an `album` tag (and are always private); files without one stay standalone.
+  Folder names are used only for playlists.
+- **Albums and standalone Drive tracks are private.** Listeners do not see them
+  until you publish an album or make a playlist containing them public.
 - **Each first-level subfolder becomes a playlist**, with all the music below it
   in file name order. Files directly in a linked folder get no playlist. The
   playlists are private; making one public lets listeners play its tracks. Each
@@ -52,9 +54,12 @@ or stop sharing the folders.
 - **Not available for Drive tracks**: cover art, waveforms, downloads, tag
   editing on the file, and the radio, which needs local files.
 - **Tracks you delete in TuneCamp stay out**, even though the files are still on
-  Drive. To bring them back, or to re-read the tags of a file replaced in place,
-  remove the folder and link it again (with a single folder: **Disconnect**, then
-  connect; you need the JSON key again).
+  Drive. To bring them back, remove the folder and link it again (with a single
+  folder: **Disconnect**, then connect; you need the JSON key again).
+- **Rescan Library includes Google Drive.** Running **Admin → Maintenance →
+  Rescan Library** re-reads tags from every linked Drive file in place (keeping
+  playlists and track history intact), picks up re-tagged files, and cleans up
+  empty folder-named albums from earlier versions.
 - **To clear them out in bulk**, open **My Catalog → Tracks**, press **Google Drive**
   next to *Select private tracks on*, then **Batch Delete**.
 

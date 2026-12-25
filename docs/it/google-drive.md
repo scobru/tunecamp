@@ -30,11 +30,13 @@ chiave su Google Cloud o smetti di condividere le cartelle.
 
 ## Cosa aspettarsi
 
-- **Le sottocartelle sono incluse.** Titolo, artista, album, numero di traccia e
-  anno vengono dai tag del file. Un file senza tag album finisce in un album con
-  il nome della sua cartella.
-- **Gli album sono privati.** Gli ascoltatori non li vedono finché non li
-  pubblichi.
+- **Le sottocartelle sono incluse.** Titolo, artista, album, numero di traccia,
+  anno e genere vengono dai tag del file. Gli album vengono creati solo se il
+  file ha il tag `album` (e sono sempre privati); i file senza tag album restano
+  brani sciolti. I nomi delle cartelle servono solo per le playlist.
+- **Gli album e i brani Drive senza album sono privati.** Gli ascoltatori non li
+  vedono finché non pubblichi un album o non rendi pubblica una playlist che li
+  contiene.
 - **Ogni sottocartella di primo livello diventa una playlist**, con tutta la
   musica che contiene in ordine di nome del file. I file sciolti in una cartella
   collegata non finiscono in nessuna playlist. Le playlist sono private;
@@ -54,9 +56,13 @@ chiave su Google Cloud o smetti di condividere le cartelle.
 - **Non disponibili per i brani di Drive**: copertine, forme d'onda, download,
   modifica dei tag nel file e la radio, che richiede file locali.
 - **I brani che elimini in TuneCamp restano fuori**, anche se i file sono ancora su
-  Drive. Per farli tornare, o per rileggere i tag di un file sostituito sul posto,
-  rimuovi la cartella e collegala di nuovo (se è l'unica: **Disconnect**, poi
-  ricollega; serve di nuovo la chiave JSON).
+  Drive. Per farli tornare, rimuovi la cartella e collegala di nuovo (se è
+  l'unica: **Disconnect**, poi ricollega; serve di nuovo la chiave JSON).
+- **Rescan Library include Google Drive.** Avviando **Admin → Maintenance →
+  Rescan Library**, i tag di tutti i brani Drive collegati vengono riletti sul
+  posto (senza perdere le playlist né la cronologia), aggiornando eventuali file
+  ri-taggati e rimuovendo gli album-cartella vuoti creati dalle versioni
+  precedenti.
 - **Per toglierli in blocco** apri **My Catalog → Tracks**, premi **Google Drive**
   accanto a *Select private tracks on*, poi **Batch Delete**.
 

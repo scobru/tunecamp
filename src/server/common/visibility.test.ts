@@ -230,6 +230,15 @@ describe("VisibilityGuardian", () => {
       expect(canConsumeTrack(orphanTrack, { userId: 7, role: UserRole.NORMAL_USER }, makeLookups({ inPublicPlaylist: true }))).toBe(true);
     });
 
+    test("Album-less Google Drive track: private unless in a public playlist (guests allowed when public)", () => {
+      const driveTrack = { id: 4, owner_id: 100, artist_id: 10, album_id: null, file_path: null, service: "google-drive" };
+      expect(canConsumeTrack(driveTrack, { userId: 7, role: UserRole.NORMAL_USER }, makeLookups({ inPublicPlaylist: false }))).toBe(false);
+      expect(canConsumeTrack(driveTrack, { role: UserRole.GUEST }, makeLookups({ inPublicPlaylist: false }))).toBe(false);
+      expect(canConsumeTrack(driveTrack, { userId: 7, role: UserRole.NORMAL_USER }, makeLookups({ inPublicPlaylist: true }))).toBe(true);
+      expect(canConsumeTrack(driveTrack, { role: UserRole.GUEST }, makeLookups({ inPublicPlaylist: true }))).toBe(true);
+      expect(canConsumeTrack(driveTrack, { userId: 100, role: UserRole.NORMAL_USER }, makeLookups({ inPublicPlaylist: false }))).toBe(true);
+    });
+
     test("External/link track requires login", () => {
       expect(canConsumeTrack(externalTrack, { role: UserRole.GUEST }, makeLookups())).toBe(false);
       expect(canConsumeTrack(externalTrack, { userId: 7, role: UserRole.NORMAL_USER }, makeLookups())).toBe(true);

@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import path from "path";
 import type { Readable } from "stream";
 import axios from "axios";
@@ -35,8 +36,6 @@ interface DriveFile {
 	name: string;
 	mimeType: string;
 	size?: string;
-	/** Folder that holds the file, filled in while walking the tree. */
-	folder: { id: string; name: string };
 	/** First-level subfolder it sits under, at any depth; its playlist. Missing for files in the root. */
 	section?: { id: string; name: string };
 	/** Path inside its linked folder, for playlist order. */
@@ -45,8 +44,30 @@ interface DriveFile {
 
 export interface DriveSyncResult {
 	added: number;
+	updated: number;
 	removed: number;
 	failed: number;
+}
+
+export interface DriveSyncOptions {
+	/** Re-read tags of already-imported Drive tracks and update their metadata/albums in place. */
+	rescan?: boolean;
+}
+
+function cleanTag(value?: string | null): string | null {
+	const trimmed = value?.trim();
+	if (!trimmed) return null;
+	const lower = trimmed.toLowerCase();
+	return lower === "null" || lower === "undefined" ? null : trimmed;
+}
+
+function parseYear(common: any): number | null {
+	if (common?.year) return Number(common.year) || null;
+	if (common?.date) {
+		const parsed = parseInt(String(common.date).slice(0, 4), 10);
+		return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+	}
+	return null;
 }
 
 export function parseFolderId(input: string): string {
@@ -78,6 +99,7 @@ function parseServiceAccount(raw: string): ServiceAccount {
  */
 export class GoogleDriveFolder {
 	private token: { key: string; value: string; expiresAt: number } | null = null;
+	private syncing = false;
 
 	constructor(private database: DatabaseService) {
 		// Up to 8.4 imports were not recorded: start from the tracks there are now,
@@ -85,6 +107,10 @@ export class GoogleDriveFolder {
 		if (this.database.getSetting(IMPORTED_SETTING) == null) {
 			this.database.setSetting(IMPORTED_SETTING, JSON.stringify(this.linkedTracks().map((t) => t.external_id)));
 		}
+	}
+
+	isSyncing(): boolean {
+		return this.syncing;
 	}
 
 	getStatus() {
@@ -147,60 +173,93 @@ export class GoogleDriveFolder {
 	/**
 	 * Mirrors the linked folders into the library: adds new files, drops the ones that
 	 * are gone. A track the owner deleted is not imported again while its file stays there.
+	 * With `options.rescan`, already-imported Drive tracks also have their tags re-read
+	 * and updated in place (preserving track ids and playlists).
 	 */
-	async sync(onProgress?: (done: number, total: number) => void): Promise<DriveSyncResult> {
+	async sync(
+		onProgress?: (done: number, total: number) => void,
+		options?: DriveSyncOptions,
+	): Promise<DriveSyncResult> {
 		const rawKey = this.database.getSetting(DRIVE_KEY_SETTING);
 		const folders = this.linkedFolders();
 		if (!rawKey || folders.length === 0) throw new BadRequestError("No Google Drive folder is connected");
+		if (this.syncing) throw new Error("A Google Drive sync is already running");
 
-		// Any listing error aborts here, so an unreachable folder never empties the library.
-		// shortcut: one unreachable folder also holds back the others, record each
-		// track's linked folder if that becomes a nuisance.
-		const files: DriveFile[] = [];
-		for (const folder of folders) {
-			try {
-				const root = await this.getFile(rawKey, folder.id);
-				files.push(...await this.listAudio(rawKey, { id: folder.id, name: root.name }));
-			} catch (error: any) {
-				throw new Error(`Could not read the folder "${folder.name}": ${error.message}`);
+		this.syncing = true;
+		try {
+			// Any listing error aborts here, so an unreachable folder never empties the library.
+			// shortcut: one unreachable folder also holds back the others, record each
+			// track's linked folder if that becomes a nuisance.
+			const files: DriveFile[] = [];
+			for (const folder of folders) {
+				try {
+					const root = await this.getFile(rawKey, folder.id);
+					files.push(...await this.listAudio(rawKey, { id: folder.id, name: root.name }));
+				} catch (error: any) {
+					throw new Error(`Could not read the folder "${folder.name}": ${error.message}`);
+				}
 			}
+
+			const imported = new Set<string>(JSON.parse(this.database.getSetting(IMPORTED_SETTING) || "[]"));
+			const known = new Set(
+				(this.database.db.prepare("SELECT external_id FROM tracks WHERE external_id LIKE ?")
+					.all(`${EXTERNAL_ID_PREFIX}%`) as { external_id: string }[]).map((r) => r.external_id),
+			);
+			const existingByExternalId = new Map(this.linkedTracks().map((t) => [t.external_id, t.id]));
+
+			// A linked folder may sit inside another one, so the same file can be listed twice.
+			const uniqueFiles = [...new Map(files.map((f) => [f.id, f])).values()];
+			const fresh = uniqueFiles.filter((f) => {
+				const externalId = EXTERNAL_ID_PREFIX + f.id;
+				return !known.has(externalId) && !imported.has(externalId);
+			});
+			const toRefresh = options?.rescan
+				? uniqueFiles.filter((f) => existingByExternalId.has(EXTERNAL_ID_PREFIX + f.id))
+				: [];
+
+			const total = fresh.length + toRefresh.length;
+			let done = 0;
+			let added = 0;
+			let updated = 0;
+			let failed = 0;
+			const limit = pLimit(4);
+
+			await Promise.all([
+				...fresh.map((file) => limit(async () => {
+					try {
+						this.addTrack(file, await this.readTags(rawKey, file));
+						known.add(EXTERNAL_ID_PREFIX + file.id);
+						added++;
+					} catch (error: any) {
+						failed++;
+						console.warn(`[GoogleDrive] Could not import "${file.name}": ${error.message}`);
+					}
+					onProgress?.(++done, total);
+				})),
+				...toRefresh.map((file) => limit(async () => {
+					try {
+						const trackId = existingByExternalId.get(EXTERNAL_ID_PREFIX + file.id)!;
+						this.refreshTrack(trackId, file, await this.readTags(rawKey, file));
+						updated++;
+					} catch (error: any) {
+						failed++;
+						console.warn(`[GoogleDrive] Could not refresh "${file.name}": ${error.message}`);
+					}
+					onProgress?.(++done, total);
+				})),
+			]);
+
+			const present = new Set(files.map((f) => EXTERNAL_ID_PREFIX + f.id));
+			this.database.setSetting(IMPORTED_SETTING, JSON.stringify([...present].filter((id) => known.has(id) || imported.has(id))));
+			const gone = this.linkedTracks().filter((t) => !present.has(t.external_id));
+			this.removeTracks(gone.map((t) => t.id));
+			this.syncPlaylists(files);
+
+			this.database.setSetting("gdriveLastSync", new Date().toISOString());
+			return { added, updated, removed: gone.length, failed };
+		} finally {
+			this.syncing = false;
 		}
-
-		const imported = new Set<string>(JSON.parse(this.database.getSetting(IMPORTED_SETTING) || "[]"));
-		const known = new Set(
-			(this.database.db.prepare("SELECT external_id FROM tracks WHERE external_id LIKE ?")
-				.all(`${EXTERNAL_ID_PREFIX}%`) as { external_id: string }[]).map((r) => r.external_id),
-		);
-		// shortcut: a file replaced in place keeps its old tags, re-read on Drive's
-		// md5Checksum if people start editing files inside the folder.
-		// A linked folder may sit inside another one, so the same file can be listed twice.
-		const fresh = [...new Map(files.map((f) => [f.id, f])).values()].filter((f) => {
-			const externalId = EXTERNAL_ID_PREFIX + f.id;
-			return !known.has(externalId) && !imported.has(externalId);
-		});
-
-		let done = 0;
-		let failed = 0;
-		const limit = pLimit(4);
-		await Promise.all(fresh.map((file) => limit(async () => {
-			try {
-				this.addTrack(file, await this.readTags(rawKey, file));
-				known.add(EXTERNAL_ID_PREFIX + file.id);
-			} catch (error: any) {
-				failed++;
-				console.warn(`[GoogleDrive] Could not import "${file.name}": ${error.message}`);
-			}
-			onProgress?.(++done, fresh.length);
-		})));
-
-		const present = new Set(files.map((f) => EXTERNAL_ID_PREFIX + f.id));
-		this.database.setSetting(IMPORTED_SETTING, JSON.stringify([...present].filter((id) => known.has(id) || imported.has(id))));
-		const gone = this.linkedTracks().filter((t) => !present.has(t.external_id));
-		this.removeTracks(gone.map((t) => t.id));
-		this.syncPlaylists(files);
-
-		this.database.setSetting("gdriveLastSync", new Date().toISOString());
-		return { added: fresh.length - failed, removed: gone.length, failed };
 	}
 
 	async getStream(track: Track, range?: string): Promise<StreamResult> {
@@ -348,7 +407,7 @@ export class GoogleDriveFolder {
 
 	private async listAudio(rawKey: string, root: { id: string; name: string }): Promise<DriveFile[]> {
 		const audio: DriveFile[] = [];
-		const queue: (Pick<DriveFile, "section" | "path"> & DriveFile["folder"])[] = [{ ...root, path: "" }];
+		const queue: (Pick<DriveFile, "section" | "path"> & { id: string; name: string })[] = [{ ...root, path: "" }];
 		for (let folder = queue.shift(); folder; folder = queue.shift()) {
 			let pageToken: string | undefined;
 			do {
@@ -369,7 +428,7 @@ export class GoogleDriveFolder {
 						const child = { id: file.id, name: file.name };
 						queue.push({ ...child, section: folder.section ?? child, path: filePath });
 					} else if (AUDIO_EXTENSIONS.has(path.extname(file.name).toLowerCase())) {
-						audio.push({ ...file, folder, section: folder.section, path: filePath });
+						audio.push({ ...file, section: folder.section, path: filePath });
 					}
 				}
 				pageToken = data.nextPageToken;
@@ -400,11 +459,11 @@ export class GoogleDriveFolder {
 	private addTrack(file: DriveFile, metadata: Awaited<ReturnType<typeof parseStream>> | null): void {
 		const { common, format } = metadata ?? {};
 		const ext = path.extname(file.name);
-		const artistId = this.findOrCreateArtist(common?.artist);
+		const artistId = this.findOrCreateArtist(cleanTag(common?.artist) ?? undefined);
 		const ownerId = this.database.getPrimaryAdminId();
 		this.database.createTrack({
-			title: common?.title?.trim() || path.basename(file.name, ext),
-			album_id: this.findOrCreateAlbum(file, common, ownerId),
+			title: cleanTag(common?.title) || path.basename(file.name, ext),
+			album_id: this.findOrCreateAlbum(common, ownerId),
 			artist_id: artistId,
 			owner_id: ownerId,
 			track_num: common?.track?.no || null,
@@ -415,8 +474,8 @@ export class GoogleDriveFolder {
 			sample_rate: format?.sampleRate || null,
 			lossless_path: null,
 			waveform: null,
-			year: common?.year || null,
-			genre: common?.genre?.join(", ") || null,
+			year: parseYear(common),
+			genre: common?.genre?.filter(Boolean).join(", ") || null,
 			url: null,
 			service: DRIVE_SERVICE,
 			external_id: EXTERNAL_ID_PREFIX + file.id,
@@ -430,6 +489,54 @@ export class GoogleDriveFolder {
 		} as Parameters<DatabaseService["createTrack"]>[0]);
 	}
 
+	/**
+	 * Re-applies tags from Drive to an existing track in place, preserving its row id
+	 * (and therefore every playlist, play history and star pointing at it).
+	 * Moves tracks out of old folder-named `gdrive-` albums into metadata albums or `null`,
+	 * while leaving releases, published albums and manually assigned albums untouched.
+	 */
+	private refreshTrack(trackId: number, file: DriveFile, metadata: Awaited<ReturnType<typeof parseStream>> | null): void {
+		const existing = this.database.getTrack(trackId);
+		if (!existing) return;
+		const { common, format } = metadata ?? {};
+		const ext = path.extname(file.name);
+		const ownerId = existing.owner_id ?? this.database.getPrimaryAdminId();
+
+		const currentAlbum = existing.album_id ? this.database.getAlbum(existing.album_id) : null;
+		const keepCurrentAlbum = !!currentAlbum && (
+			currentAlbum.is_release ||
+			currentAlbum.visibility !== "private" ||
+			!currentAlbum.slug.startsWith("gdrive-")
+		);
+		const album_id = keepCurrentAlbum ? existing.album_id : this.findOrCreateAlbum(common, ownerId);
+
+		const tagArtist = cleanTag(common?.artist);
+		const artist_id = tagArtist
+			? this.findOrCreateArtist(tagArtist)
+			: (existing.artist_id ?? this.findOrCreateArtist(undefined));
+		const tagTitle = cleanTag(common?.title);
+		const genre = common?.genre?.filter(Boolean).join(", ") || null;
+		const year = parseYear(common);
+
+		const updates: Record<string, any> = {
+			title: tagTitle || existing.title || path.basename(file.name, ext),
+			album_id,
+			artist_id,
+			track_num: common?.track?.no || existing.track_num || null,
+			duration: format?.duration || existing.duration || null,
+			format: ext.slice(1).toLowerCase(),
+			bitrate: format?.bitrate ? Math.round(format.bitrate / 1000) : existing.bitrate,
+			sample_rate: format?.sampleRate || existing.sample_rate,
+			year: year ?? existing.year,
+			genre: genre ?? existing.genre,
+			mime_type: audioContentType(ext),
+		};
+		if (tagArtist && existing.artist_id !== artist_id) {
+			updates.artist_name = null;
+		}
+		this.database.updateTrack(trackId, updates);
+	}
+
 	private findOrCreateArtist(tag?: string): number {
 		const name = tag?.trim() || "Unknown Artist";
 		return this.database.getArtistByName(name)?.id
@@ -437,25 +544,31 @@ export class GoogleDriveFolder {
 	}
 
 	/**
-	 * Always a private album of its own: joining an existing album with the same
-	 * title could expose Drive files through a public release.
+	 * Creates or finds a private Drive album strictly from the file's album tag.
+	 * Files without an album tag stay standalone (`null`) instead of using folder names,
+	 * which are reserved for playlists. Always uses a `gdrive-tag-` slug so a Drive track
+	 * never joins a public release by title collision.
 	 */
-	private findOrCreateAlbum(file: DriveFile, common: any, ownerId: number | null): number {
-		const title = common?.album?.trim() || file.folder.name;
-		const slug = slugify(`gdrive-${file.folder.id}-${title}`);
+	private findOrCreateAlbum(common: any, ownerId: number | null): number | null {
+		const title = cleanTag(common?.album);
+		if (!title) return null;
+		const albumArtist = cleanTag(common?.albumartist) || cleanTag(common?.artist) || null;
+		const artistId = this.findOrCreateArtist(albumArtist ?? undefined);
+		const titleSlug = slugify(title) || crypto.createHash("sha256").update(title.toLowerCase()).digest("hex").slice(0, 12);
+		const slug = `gdrive-tag-${artistId}-${titleSlug}`;
 		const existing = this.database.getAlbumBySlug(slug);
 		if (existing) return existing.id;
-		const albumArtist = common?.albumartist || common?.artist || null;
+		const year = parseYear(common);
 		return this.database.createAlbum({
 			title,
 			slug,
-			artist_id: this.findOrCreateArtist(albumArtist),
+			artist_id: artistId,
 			album_artist: albumArtist,
 			owner_id: ownerId,
-			date: common?.year ? `${common.year}-01-01` : null,
-			year: common?.year || null,
+			date: year ? `${year}-01-01` : null,
+			year,
 			cover_path: null,
-			genre: common?.genre?.join(", ") || "Library",
+			genre: common?.genre?.filter(Boolean).join(", ") || "Library",
 			description: "Imported from Google Drive",
 			type: "album",
 			download: null, price: 0, price_usdc: 0, currency: "ETH", external_links: null,
