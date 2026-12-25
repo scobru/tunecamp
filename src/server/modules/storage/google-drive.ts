@@ -11,7 +11,7 @@ import { DRIVE_KEY_SETTING, DRIVE_SERVICE } from "./drive-constants.js";
 import type { StreamResult } from "../media/media-engine.js";
 
 const EXTERNAL_ID_PREFIX = "ext:gdrive-file:";
-const SETTINGS = [DRIVE_KEY_SETTING, "gdriveFolderId", "gdriveFolderName", "gdriveLastSync", "gdrivePlaylists"];
+const SETTINGS = [DRIVE_KEY_SETTING, "gdriveFolders", "gdriveFolderId", "gdriveFolderName", "gdriveLastSync", "gdrivePlaylists"];
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const FILES_URL = "https://www.googleapis.com/drive/v3/files";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -23,6 +23,11 @@ interface ServiceAccount {
 	private_key: string;
 }
 
+interface LinkedFolder {
+	id: string;
+	name: string;
+}
+
 interface DriveFile {
 	id: string;
 	name: string;
@@ -32,7 +37,7 @@ interface DriveFile {
 	folder: { id: string; name: string };
 	/** First-level subfolder it sits under, at any depth; its playlist. Missing for files in the root. */
 	section?: { id: string; name: string };
-	/** Path inside the linked folder, for playlist order. */
+	/** Path inside its linked folder, for playlist order. */
 	path: string;
 }
 
@@ -62,8 +67,8 @@ function parseServiceAccount(raw: string): ServiceAccount {
 }
 
 /**
- * Read-only link to one Google Drive folder. The owner shares the folder with a
- * service account, so Google itself limits access to that folder, and there is
+ * Read-only link to one or more Google Drive folders. The owner shares them with a
+ * service account, so Google itself limits access to those folders, and there is
  * no consent screen or user token that can expire.
  *
  * Its tracks have no file_path: everything that works on local files (scanner
@@ -76,18 +81,17 @@ export class GoogleDriveFolder {
 
 	getStatus() {
 		const key = this.database.getSetting(DRIVE_KEY_SETTING);
-		const folderId = this.database.getSetting("gdriveFolderId");
+		const folders = this.linkedFolders();
 		return {
-			connected: !!(key && folderId),
-			folderId: folderId || null,
-			folderName: this.database.getSetting("gdriveFolderName") || null,
+			connected: !!key && folders.length > 0,
+			folders,
 			clientEmail: key ? parseServiceAccount(key).client_email : null,
 			lastSync: this.database.getSetting("gdriveLastSync") || null,
 			trackCount: this.linkedTracks().length,
 		};
 	}
 
-	/** Verifies access before saving. Without `serviceAccount` the stored key is kept. */
+	/** Links one more folder, verifying access before saving. Without `serviceAccount` the stored key is kept. */
 	async connect(folder: string, serviceAccount?: string): Promise<void> {
 		const rawKey = serviceAccount?.trim() || this.database.getSetting(DRIVE_KEY_SETTING);
 		if (!rawKey) throw new BadRequestError("The service account key is required");
@@ -108,11 +112,23 @@ export class GoogleDriveFolder {
 		if (info.mimeType !== FOLDER_MIME) throw new BadRequestError("The link points to a file, not a folder");
 
 		this.database.setSetting(DRIVE_KEY_SETTING, rawKey);
-		this.database.setSetting("gdriveFolderId", folderId);
-		this.database.setSetting("gdriveFolderName", info.name);
+		const folders = this.linkedFolders();
+		const linked = folders.find((f) => f.id === folderId);
+		if (linked) linked.name = info.name;
+		else folders.push({ id: folderId, name: info.name });
+		this.database.setSetting("gdriveFolders", JSON.stringify(folders));
 	}
 
-	/** Forgets the key and the folder, and drops the folder's tracks from the library. */
+	/** Unlinks one folder. The next sync drops its tracks, unless another linked folder holds them too. */
+	removeFolder(id: string): void {
+		const folders = this.linkedFolders();
+		const rest = folders.filter((f) => f.id !== id);
+		if (rest.length === folders.length) throw new NotFoundError("This folder is not linked");
+		if (rest.length === 0) throw new BadRequestError("This is the only linked folder: disconnect Google Drive instead");
+		this.database.setSetting("gdriveFolders", JSON.stringify(rest));
+	}
+
+	/** Forgets the key and the folders, and drops their tracks from the library. */
 	disconnect(): void {
 		this.removeTracks(this.linkedTracks().map((t) => t.id));
 		this.syncPlaylists([]);
@@ -120,15 +136,24 @@ export class GoogleDriveFolder {
 		this.token = null;
 	}
 
-	/** Mirrors the folder into the library: adds new files, drops the ones that are gone. */
+	/** Mirrors the linked folders into the library: adds new files, drops the ones that are gone. */
 	async sync(onProgress?: (done: number, total: number) => void): Promise<DriveSyncResult> {
 		const rawKey = this.database.getSetting(DRIVE_KEY_SETTING);
-		const folderId = this.database.getSetting("gdriveFolderId");
-		if (!rawKey || !folderId) throw new BadRequestError("No Google Drive folder is connected");
+		const folders = this.linkedFolders();
+		if (!rawKey || folders.length === 0) throw new BadRequestError("No Google Drive folder is connected");
 
 		// Any listing error aborts here, so an unreachable folder never empties the library.
-		const root = await this.getFile(rawKey, folderId);
-		const files = await this.listAudio(rawKey, { id: folderId, name: root.name });
+		// shortcut: one unreachable folder also holds back the others, record each
+		// track's linked folder if that becomes a nuisance.
+		const files: DriveFile[] = [];
+		for (const folder of folders) {
+			try {
+				const root = await this.getFile(rawKey, folder.id);
+				files.push(...await this.listAudio(rawKey, { id: folder.id, name: root.name }));
+			} catch (error: any) {
+				throw new Error(`Could not read the folder "${folder.name}": ${error.message}`);
+			}
+		}
 
 		const known = new Set(
 			(this.database.db.prepare("SELECT external_id FROM tracks WHERE external_id LIKE ?")
@@ -136,7 +161,8 @@ export class GoogleDriveFolder {
 		);
 		// shortcut: a file replaced in place keeps its old tags, re-read on Drive's
 		// md5Checksum if people start editing files inside the folder.
-		const fresh = files.filter((f) => !known.has(EXTERNAL_ID_PREFIX + f.id));
+		// A linked folder may sit inside another one, so the same file can be listed twice.
+		const fresh = [...new Map(files.map((f) => [f.id, f])).values()].filter((f) => !known.has(EXTERNAL_ID_PREFIX + f.id));
 
 		let done = 0;
 		let failed = 0;
@@ -180,6 +206,14 @@ export class GoogleDriveFolder {
 		}
 	}
 
+	private linkedFolders(): LinkedFolder[] {
+		const folders = this.database.getSetting("gdriveFolders");
+		if (folders) return JSON.parse(folders);
+		// Up to 8.3 there was a single folder, in two settings of its own.
+		const id = this.database.getSetting("gdriveFolderId");
+		return id ? [{ id, name: this.database.getSetting("gdriveFolderName") || id }] : [];
+	}
+
 	private linkedTracks() {
 		return this.database.db
 			.prepare("SELECT id, external_id FROM tracks WHERE service = ? AND file_path IS NULL")
@@ -196,7 +230,7 @@ export class GoogleDriveFolder {
 	}
 
 	/**
-	 * One private playlist per first-level subfolder, holding every track below it.
+	 * One private playlist per first-level subfolder of each linked folder, holding every track below it.
 	 * Only Drive tracks are touched, so local tracks the owner adds stay. A playlist
 	 * the owner deleted is not created again. Its name follows the folder on Drive
 	 * until the owner renames it here.

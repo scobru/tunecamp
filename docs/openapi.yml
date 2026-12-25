@@ -1037,7 +1037,7 @@ paths:
     get:
       summary: Google Drive Folder Status
       tags: [Admin]
-      description: Linked folder, track count and last sync. Never returns the key. Root admin only.
+      description: Linked folders, track count and last sync. Never returns the key. Root admin only.
       operationId: getDriveFolder
       security:
         - bearerAuth: []
@@ -1049,7 +1049,7 @@ paths:
     put:
       summary: Link Google Drive Folder
       tags: [Admin]
-      description: Verify access to a folder, link it read-only and start a sync. Root admin only.
+      description: Verify access to one more folder, link it read-only and start a sync. Root admin only.
       operationId: connectDriveFolder
       security:
         - bearerAuth: []
@@ -1077,9 +1077,9 @@ paths:
         '403':
           description: Root admin access required.
     delete:
-      summary: Unlink Google Drive Folder
+      summary: Unlink Google Drive
       tags: [Admin]
-      description: Delete the key and remove the folder's tracks from the library. Files on Drive are untouched. Root admin only.
+      description: Delete the key and remove the tracks of every folder from the library. Files on Drive are untouched. Root admin only.
       operationId: disconnectDriveFolder
       security:
         - bearerAuth: []
@@ -1091,9 +1091,35 @@ paths:
         '403':
           description: Root admin access required.
 
+  /admin/storage/gdrive/folders/{id}:
+    delete:
+      summary: Unlink One Google Drive Folder
+      tags: [Admin]
+      description: Unlink the folder and start a sync, which removes its tracks from the library. Root admin only.
+      operationId: removeDriveFolder
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current link status.
+        '400':
+          description: It is the only linked folder.
+        '404':
+          description: The folder is not linked.
+        '409':
+          description: A sync is running.
+        '403':
+          description: Root admin access required.
+
   /admin/storage/gdrive/sync:
     post:
-      summary: Sync Google Drive Folder
+      summary: Sync Google Drive Folders
       tags: [Admin]
       description: Start a sync now instead of waiting for the hourly one. Root admin only.
       operationId: syncDriveFolder

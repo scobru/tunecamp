@@ -528,8 +528,7 @@ export interface InstanceStorage {
 
 export interface DriveFolderStatus {
 	connected: boolean;
-	folderId: string | null;
-	folderName: string | null;
+	folders: { id: string; name: string }[];
 	clientEmail: string | null;
 	lastSync: string | null;
 	trackCount: number;
