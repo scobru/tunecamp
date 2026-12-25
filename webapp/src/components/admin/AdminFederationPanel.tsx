@@ -1,6 +1,6 @@
 import { confirm } from '@/utils/confirm';
 import { useState, useEffect } from 'react';
-import { RefreshCw, Trash2, ExternalLink, Globe, Rss, Server, WifiOff } from 'lucide-react';
+import { RefreshCw, Trash2, ExternalLink, Globe, Rss, Server, WifiOff, KeyRound } from 'lucide-react';
 import API from '../../services/api';
 import { notify } from '../../utils/notify';
 
@@ -21,6 +21,7 @@ export const AdminFederationPanel = () => {
     const [instanceLoading, setInstanceLoading] = useState(false);
     const [siteHandle, setSiteHandle] = useState('site');
     const [refreshingCatalogs, setRefreshingCatalogs] = useState(false);
+    const [rotatingKeys, setRotatingKeys] = useState(false);
 
     useEffect(() => {
         loadPeers();
@@ -148,6 +149,19 @@ export const AdminFederationPanel = () => {
         } catch (e: any) {
             console.error(e);
             notify.error(e, `Failed to refresh feed`);
+        }
+    };
+
+    const handleRotateKeys = async () => {
+        if (!await confirm("Replace the federation keys of the instance and of every artist? Use this if the private keys may have leaked. Followers are kept, but some remote servers may reject posts until they fetch the new keys.")) return;
+        setRotatingKeys(true);
+        try {
+            const res = await API.rotateApKeys();
+            notify.success(`New keys generated for ${res.rotated} actor(s).`);
+        } catch (e: any) {
+            notify.error(e, 'Failed to rotate federation keys');
+        } finally {
+            setRotatingKeys(false);
         }
     };
 
@@ -364,6 +378,30 @@ export const AdminFederationPanel = () => {
                             </div>
                         </div>
                     )}
+                </div>
+            </div>
+
+            <div className="card card-m3 bg-base-200/30 border border-warning/20">
+                <div className="card-body p-6">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="space-y-1">
+                            <h3 className="font-bold flex items-center gap-2">
+                                <KeyRound size={18} className="text-warning" /> Federation Signing Keys
+                            </h3>
+                            <p className="text-sm opacity-70 font-medium">
+                                Generate new ActivityPub RSA key pairs for the instance actor and every artist, then broadcast signed key updates to followers. Use this if private keys may have leaked.
+                            </p>
+                        </div>
+                        <button
+                            type="button"
+                            className="btn btn-warning btn-outline btn-sm gap-1.5 shrink-0"
+                            onClick={handleRotateKeys}
+                            disabled={rotatingKeys}
+                        >
+                            <RefreshCw size={14} className={rotatingKeys ? 'animate-spin' : ''} />
+                            Rotate all keys
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>

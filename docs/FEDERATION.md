@@ -99,7 +99,8 @@ The action is idempotent and safe to re-run.
 
 ### Replacing keys that may have leaked
 
-**Admin → Identity → Site Actor → "Rotate all keys"** (`POST /api/admin/system/rotate-ap-keys`,
+**Admin → Federation → Federation Signing Keys → "Rotate all keys"** (also available under
+**Social → Identity → Site Actor → "Rotate all keys"** when Social is enabled; `POST /api/admin/system/rotate-ap-keys`,
 root admin only) generates new key pairs for the instance actor and every artist, then
 broadcasts a signed `Update` to followers. Followers and posts are kept. A remote server
 that still caches the old key may reject deliveries until it fetches the new one; rerun

@@ -90,7 +90,7 @@ Per risolvere questo problema, vai in **Admin → Identity → scheda dell'artis
 
 ### Sostituire chiavi che potrebbero essere trapelate
 
-**Admin → Identity → Site Actor → "Rotate all keys"** (`POST /api/admin/system/rotate-ap-keys`, solo root admin) genera nuove coppie di chiavi per l'attore dell'istanza e per ogni artista, poi trasmette un `Update` firmato ai follower. Follower e post restano. Un server remoto che conserva ancora la vecchia chiave può rifiutare gli invii finché non scarica quella nuova; se il problema persiste, riesegui "Refresh federation" per quell'artista. I vecchi backup contengono ancora le vecchie chiavi.
+**Admin → Federation → Federation Signing Keys → "Rotate all keys"** (disponibile anche in **Social → Identity → Site Actor → "Rotate all keys"** quando Social è attivo; `POST /api/admin/system/rotate-ap-keys`, solo root admin) genera nuove coppie di chiavi per l'attore dell'istanza e per ogni artista, poi trasmette un `Update` firmato ai follower. Follower e post restano. Un server remoto che conserva ancora la vecchia chiave può rifiutare gli invii finché non scarica quella nuova; se il problema persiste, riesegui "Refresh federation" per quell'artista. I vecchi backup contengono ancora le vecchie chiavi.
 
 ---
 
