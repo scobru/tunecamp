@@ -6,6 +6,7 @@ import type { CatalogService } from "../../modules/catalog/catalog.service.js";
 import type { DiscoveryService } from "../../modules/catalog/discovery.service.js";
 import type { AuthenticatedRequest } from "../../middleware/auth.js";
 import { getPlaceholderSVG } from "../../../utils/audioUtils.js";
+import { resolveSafePath } from "../../../utils/fileUtils.js";
 import { wrapAsync } from "../../middleware/error-handling.js";
 import { NotFoundError, ForbiddenError, BadRequestError } from "../../common/errors.js";
 import { serveCachedList, invalidateListCacheOnMutation } from "../../common/list-cache.js";
@@ -299,8 +300,8 @@ export function createAlbumsRoutes(container: ServiceContainer): Router {
                 if (albumCoverPath.startsWith('http')) {
                     return res.redirect(albumCoverPath);
                 }
-                const coverPath = path.join(musicDir, albumCoverPath);
-                if (await fs.pathExists(coverPath)) {
+                const coverPath = resolveSafePath(musicDir, albumCoverPath);
+                if (coverPath && await fs.pathExists(coverPath)) {
                     return res.sendFile(path.resolve(coverPath), { maxAge: 86400000 });
                 }
             }
@@ -371,8 +372,8 @@ export function createAlbumsRoutes(container: ServiceContainer): Router {
             }
         }
         if (forFreeTunes && album.cover_path && !album.cover_path.startsWith("http")) {
-            const coverPath = path.join(musicDir, album.cover_path);
-            if (await fs.pathExists(coverPath)) archive.file(coverPath, { name: `cover${path.extname(coverPath)}` });
+            const coverPath = resolveSafePath(musicDir, album.cover_path);
+            if (coverPath && await fs.pathExists(coverPath)) archive.file(coverPath, { name: `cover${path.extname(coverPath)}` });
         }
         await archive.finalize();
     }));
