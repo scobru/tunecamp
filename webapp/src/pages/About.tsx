@@ -98,7 +98,7 @@ const About = () => {
           </div>
           <h2 className="card-title text-xl">Cloud Connectivity</h2>
           <p className="opacity-70">
-            Link a Google Drive folder and stream the music in it, without
+            Link your Google Drive folders and stream their music, without
             copying the files to your server.
           </p>
         </div>

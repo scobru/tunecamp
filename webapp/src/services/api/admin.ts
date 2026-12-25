@@ -141,7 +141,7 @@ export const adminApi = {
     deleteTrack: (id: string | number, deleteFile = false) =>
         handleResponse(api.delete(`tracks/${encodeURIComponent(String(id))}${deleteFile ? '?deleteFile=true' : ''}`)),
     deleteTracksBatch: (trackIds: (string | number)[], deleteFiles = false) =>
-        handleResponse(api.delete('tracks/batch', { data: { trackIds, deleteFiles } })),
+        handleResponse(api.delete<{ success: number; failed: number }>('tracks/batch', { data: { trackIds, deleteFiles } })),
     getTrackMetadata: (id: string | number) => handleResponse(api.get<any>(`tracks/${encodeURIComponent(String(id))}/metadata`)),
 
     searchTrackMetadata: (query: string) => handleResponse(api.get<any[]>(`tracks/search-metadata?q=${encodeURIComponent(query)}`)),
@@ -385,6 +385,7 @@ export const adminApi = {
     getDriveFolder: () => handleResponse(api.get<DriveFolderStatus>('admin/storage/gdrive')),
     connectDriveFolder: (folder: string, serviceAccount?: string) =>
         handleResponse(api.put<DriveFolderStatus>('admin/storage/gdrive', { folder, serviceAccount })),
+    removeDriveFolder: (id: string) => handleResponse(api.delete<DriveFolderStatus>(`admin/storage/gdrive/folders/${id}`)),
     syncDriveFolder: () => handleResponse(api.post<DriveFolderStatus>('admin/storage/gdrive/sync')),
     disconnectDriveFolder: () => handleResponse(api.delete<DriveFolderStatus>('admin/storage/gdrive')),
     getSystemResources: () => handleResponse(api.get<SystemResources>('admin/system/resources')),

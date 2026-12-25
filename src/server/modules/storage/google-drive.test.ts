@@ -73,7 +73,7 @@ describe("GoogleDriveFolder", () => {
 
 	it("does not save a folder it cannot open", async () => {
 		await expect(drive.connect("another-folder-id")).rejects.toThrow("Share it with reader@example.iam.gserviceaccount.com");
-		expect(drive.getStatus().folderId).toBe(FOLDER);
+		expect(drive.getStatus().folders).toEqual([{ id: FOLDER, name: "My Music" }]);
 	});
 
 	it("never includes the key in the status", () => {
@@ -98,6 +98,39 @@ describe("GoogleDriveFolder", () => {
 		expect(await drive.sync()).toEqual({ added: 0, removed: 1, failed: 0 });
 		expect(tracks().map((t) => t.title)).toEqual(["Loose"]);
 		expect(db.db.prepare("SELECT COUNT(*) AS n FROM albums WHERE title = 'First Album'").get().n).toBe(0);
+	});
+
+	it("does not bring back a track the owner deleted, until its folder is linked again", async () => {
+		await drive.sync();
+		db.deleteTracksBatch(tracks().map((t) => t.id));
+		expect(await drive.sync()).toEqual({ added: 0, removed: 0, failed: 0 });
+		tree[FOLDER].push({ id: "file-new", name: "New.mp3", mimeType: "audio/mpeg", size: "10" });
+		await drive.sync();
+		expect(tracks().map((t) => t.title)).toEqual(["New"]);
+		expect(db.db.prepare("SELECT COUNT(*) AS n FROM albums WHERE title = 'First Album'").get().n).toBe(0);
+
+		drive.disconnect();
+		await drive.connect(FOLDER, KEY);
+		expect((await drive.sync()).added).toBe(3);
+	});
+
+	it("respects deletions made right after updating from a version that did not record imports", async () => {
+		await drive.sync();
+		db.db.prepare("DELETE FROM settings WHERE key = 'gdriveImported'").run();
+		drive = new GoogleDriveFolder(db);
+		db.deleteTracksBatch(tracks().map((t) => t.id));
+		expect((await drive.sync()).added).toBe(0);
+	});
+
+	it("retries a file whose import failed", async () => {
+		const impl = get.getMockImplementation();
+		get.mockImplementation(async (url: string, config: any) => {
+			if (config.params.alt === "media") throw httpError(500);
+			return impl(url, config);
+		});
+		expect(await drive.sync()).toEqual({ added: 0, removed: 0, failed: 2 });
+		get.mockImplementation(impl);
+		expect((await drive.sync()).added).toBe(2);
 	});
 
 	describe("playlists", () => {
@@ -129,6 +162,28 @@ describe("GoogleDriveFolder", () => {
 			expect(playlists()).toEqual([{ name: "Second", isPublic: 0, tracks: ["2 Two", "10 Ten", "Below"] }]);
 		});
 
+		it("follows a folder renamed on Drive, unless the owner renamed the playlist", async () => {
+			await drive.sync();
+			tree[FOLDER][0].name = "Renamed";
+			await drive.sync();
+			expect(playlists().map((p) => p.name)).toEqual(["Renamed"]);
+
+			db.updatePlaylistDetails(db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS)[0].id, "Mine");
+			tree[FOLDER][0].name = "Renamed again";
+			await drive.sync();
+			await drive.sync();
+			expect(playlists().map((p) => p.name)).toEqual(["Mine"]);
+		});
+
+		it("applies a folder rename made before folder names were stored", async () => {
+			await drive.sync();
+			const [{ id }] = db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS);
+			db.setSetting("gdrivePlaylists", JSON.stringify({ "album-folder-1": id }));
+			tree[FOLDER][0].name = "Renamed";
+			await drive.sync();
+			expect(playlists().map((p) => p.name)).toEqual(["Renamed"]);
+		});
+
 		it("keeps the owner's changes: new name, added local track, deletion", async () => {
 			await drive.sync();
 			const [{ id }] = db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS);
@@ -149,6 +204,54 @@ describe("GoogleDriveFolder", () => {
 			drive.disconnect();
 			expect(playlists()).toEqual([]);
 			expect(db.getSetting("gdrivePlaylists")).toBeFalsy();
+		});
+	});
+
+	describe("several folders", () => {
+		const playlistNames = () => (db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS) as any[]).map((p) => p.name).sort();
+
+		beforeEach(() => {
+			tree["second-root-id"] = [{ id: "techno-folder", name: "Techno", mimeType: FOLDER_MIME }];
+			tree["techno-folder"] = [{ id: "file-techno", name: "Techno track.mp3", mimeType: "audio/mpeg" }];
+		});
+
+		it("syncs them all, with their playlists, and drops only the one removed", async () => {
+			await drive.connect("second-root-id");
+			await drive.connect("second-root-id");
+			expect(drive.getStatus().folders.map((f) => f.id)).toEqual([FOLDER, "second-root-id"]);
+			expect(await drive.sync()).toEqual({ added: 3, removed: 0, failed: 0 });
+			expect(playlistNames()).toEqual(["First Album", "Techno"]);
+
+			drive.removeFolder("second-root-id");
+			expect(await drive.sync()).toEqual({ added: 0, removed: 1, failed: 0 });
+			expect(playlistNames()).toEqual(["First Album"]);
+			expect(() => drive.removeFolder(FOLDER)).toThrow("only linked folder");
+		});
+
+		it("imports a file once when a linked folder is inside another", async () => {
+			await drive.connect("album-folder-1");
+			expect(drive.getStatus().folders).toHaveLength(2);
+			expect(await drive.sync()).toEqual({ added: 2, removed: 0, failed: 0 });
+			drive.removeFolder("album-folder-1");
+			expect(await drive.sync()).toEqual({ added: 0, removed: 0, failed: 0 });
+		});
+
+		it("names the folder it cannot read, and removes nothing", async () => {
+			await drive.connect("second-root-id");
+			await drive.sync();
+			delete tree["second-root-id"];
+			await expect(drive.sync()).rejects.toThrow('"My Music": HTTP 404');
+			expect(tracks()).toHaveLength(3);
+		});
+
+		it("keeps the folder linked before several were supported", async () => {
+			db.setSetting("gdriveFolders", "");
+			db.setSetting("gdriveFolderId", FOLDER);
+			db.setSetting("gdriveFolderName", "Old");
+			await drive.connect("second-root-id");
+			expect(drive.getStatus().folders.map((f) => f.name)).toEqual(["Old", "My Music"]);
+			drive.disconnect();
+			expect(drive.getStatus()).toMatchObject({ connected: false, folders: [] });
 		});
 	});
 

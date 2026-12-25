@@ -88,7 +88,7 @@ Two other ways in, both of which scan the file as it arrives:
 - **[Telegram bot](./telegram.md)**.
 
 Music that lives on Google Drive can be played without copying it here: see
-[Google Drive Folder](./google-drive.md).
+[Google Drive Folders](./google-drive.md).
 
 ## 4. Draft → public: what a scan actually creates
 
