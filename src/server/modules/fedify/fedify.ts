@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { createFederation, Person, Endpoints, CryptographicKey, Follow, Accept, Undo, Announce, Service, Note, Like, Image, Create, Audio, Article, Move, Delete, Update } from "@fedify/fedify";
 import { BetterSqliteKvStore } from "./fedify-kv.js";
+import { createSafeFederationLoaders, isSsrfBlockedError } from "./safe-loader.js";
 import { renderApMarkdown } from "../../common/ap-markdown.js";
 import type { DatabaseService } from "../../core/database.js";
 import type { ServerConfig } from "../../core/config.js";
@@ -43,8 +44,26 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
         }
     };
 
+    // Only fall back from an authenticated document load to an unauthenticated one
+    // when the remote rejected the signed request — never retry an SSRF-blocked or
+    // timed-out URL (which previously doubled timeout probes to ~21s).
+    const loadWithFallback = async <T>(authLoad: () => Promise<T>, fallbackLoad: () => Promise<T>): Promise<T | null> => {
+        try {
+            const primary = await authLoad();
+            if (primary != null) return primary;
+        } catch (error) {
+            if (isSsrfBlockedError(error)) return null;
+        }
+        try {
+            return await fallbackLoad();
+        } catch {
+            return null;
+        }
+    };
+
     const federation = createFederation<void>({
         kv,
+        ...createSafeFederationLoaders(kv, () => dbService.getSetting("publicUrl") || config.publicUrl),
     });
 
     federation.setNodeInfoDispatcher("/nodeinfo/2.1", async (ctx) => {
@@ -421,7 +440,10 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
             const isSite = isSiteHandle(handle, dbService);
 
             const docLoader = await getAuthenticatedLoader(ctx, isSite ? getSiteHandle(dbService) : handle);
-            const follower = await follow.getActor({ documentLoader: docLoader }).catch(() => null) || await follow.getActor(ctx).catch(() => null);
+            const follower = await loadWithFallback(
+                () => follow.getActor({ documentLoader: docLoader }),
+                () => follow.getActor(ctx),
+            );
 
             // Derive the follower URI even when the actor document could not be
             // fetched — `Follow.actorId` is always present — so a transient network
@@ -451,7 +473,10 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
         .on(Accept, async (ctx, accept) => {
             // Handle Accept from a Relay
             const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-            const actor = await accept.getActor({ documentLoader: docLoader }).catch(() => null) || await accept.getActor(ctx).catch(() => null);
+            const actor = await loadWithFallback(
+                () => accept.getActor({ documentLoader: docLoader }),
+                () => accept.getActor(ctx),
+            );
             handleAcceptActivity(dbService, actor);
         })
         .on(Announce, async (ctx, announce) => {
@@ -459,7 +484,10 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
                 const objectUri = announce.objectId?.toString();
                 if (objectUri && dbService.getApNote(objectUri)) {
                     const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-                    const actor = await announce.getActor({ documentLoader: docLoader }).catch(() => null) || await announce.getActor(ctx).catch(() => null);
+                    const actor = await loadWithFallback(
+                        () => announce.getActor({ documentLoader: docLoader }),
+                        () => announce.getActor(ctx),
+                    );
                     handleAnnounceBoost(dbService, objectUri, announce.id?.toString(), actor);
                     return;
                 }
@@ -470,10 +498,16 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
             // This is where "Discovery" happens via Relay or Federating Instances
             try {
                 const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-                const object = await announce.getObject({ documentLoader: docLoader }).catch(() => null) || await announce.getObject(ctx).catch(() => null);
+                const object = await loadWithFallback(
+                    () => announce.getObject({ documentLoader: docLoader }),
+                    () => announce.getObject(ctx),
+                );
                 if (!(object instanceof Note) && !(object instanceof Audio)) return;
 
-                const author = await (object as any).getAttribution({ documentLoader: docLoader }).catch(() => null) || await (object as any).getAttribution(ctx).catch(() => null);
+                const author = await loadWithFallback(
+                    () => (object as any).getAttribution({ documentLoader: docLoader }),
+                    () => (object as any).getAttribution(ctx),
+                );
                 if (!author) return;
 
                 await handleAnnounceDiscovery(dbService, object, author);
@@ -493,12 +527,18 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
 
             const artist = note.artist_id ? dbService.getArtist(note.artist_id) : null;
             const docLoader = await getAuthenticatedLoader(ctx, artist?.slug || getSiteHandle(dbService));
-            const actor = await like.getActor({ documentLoader: docLoader }).catch(() => null) || await like.getActor(ctx).catch(() => null);
+            const actor = await loadWithFallback(
+                () => like.getActor({ documentLoader: docLoader }),
+                () => like.getActor(ctx),
+            );
             handleLikeActivity(dbService, objectUri, like.id?.toString(), actor);
         })
         .on(Undo, async (ctx, undo) => {
             const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-            const object = await undo.getObject({ documentLoader: docLoader }).catch(() => null) || await undo.getObject(ctx).catch(() => null);
+            const object = await loadWithFallback(
+                () => undo.getObject({ documentLoader: docLoader }),
+                () => undo.getObject(ctx),
+            );
 
             if (object instanceof Follow) {
                 const follow = object;
@@ -512,7 +552,10 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
                 if (!isSite && !dbService.getArtistBySlug(handle)) return;
 
                 const docLoaderFollow = await getAuthenticatedLoader(ctx, isSite ? getSiteHandle(dbService) : handle);
-                const unfollower = await undo.getActor({ documentLoader: docLoaderFollow }).catch(() => null) || await undo.getActor(ctx).catch(() => null);
+                const unfollower = await loadWithFallback(
+                    () => undo.getActor({ documentLoader: docLoaderFollow }),
+                    () => undo.getActor(ctx),
+                );
                 handleUndoFollow(dbService, handle, isSite, unfollower?.id?.toString());
             } else if (object instanceof Like) {
                 const like = object;
@@ -523,7 +566,10 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
 
                 const artist = note.artist_id ? dbService.getArtist(note.artist_id) : null;
                 const docLoaderLike = await getAuthenticatedLoader(ctx, artist?.slug || getSiteHandle(dbService));
-                const actor = await undo.getActor({ documentLoader: docLoaderLike }).catch(() => null) || await undo.getActor(ctx).catch(() => null);
+                const actor = await loadWithFallback(
+                    () => undo.getActor({ documentLoader: docLoaderLike }),
+                    () => undo.getActor(ctx),
+                );
                 handleUndoLike(dbService, objectUri, actor?.id?.toString());
             } else if (object instanceof Announce) {
                 const announce = object;
@@ -531,7 +577,10 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
                 if (!objectUri || !dbService.getApNote(objectUri)) return;
 
                 const docLoaderAnnounce = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-                const actor = await undo.getActor({ documentLoader: docLoaderAnnounce }).catch(() => null) || await undo.getActor(ctx).catch(() => null);
+                const actor = await loadWithFallback(
+                    () => undo.getActor({ documentLoader: docLoaderAnnounce }),
+                    () => undo.getActor(ctx),
+                );
                 handleUndoAnnounce(dbService, objectUri, actor?.id?.toString());
             }
         })
@@ -543,14 +592,25 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
             // inbox in routes/network/activitypub.ts, which only the /api/ap mount could
             // reach and so never ran for real federation traffic.
             try {
+                // Never dereference a cross-origin object IRI: handleCreateActivity rejects
+                // cross-origin objects anyway, so fetching them would only act as an SSRF sink.
+                if (create.actorId && create.objectId && !sameOrigin(create.objectId.toString(), create.actorId.toString())) {
+                    return;
+                }
                 const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-                const object = await create.getObject({ documentLoader: docLoader }).catch(() => null) || await create.getObject(ctx).catch(() => null);
+                const object = await loadWithFallback(
+                    () => create.getObject({ documentLoader: docLoader }),
+                    () => create.getObject(ctx),
+                );
                 if (!object) return;
 
                 const actorUri = create.actorId?.toString() || (object as any).attributionId?.toString();
                 if (!actorUri) return;
 
-                const actor = await create.getActor({ documentLoader: docLoader }).catch(() => null) || await create.getActor(ctx).catch(() => null);
+                const actor = await loadWithFallback(
+                    () => create.getActor({ documentLoader: docLoader }),
+                    () => create.getActor(ctx),
+                );
                 await handleCreateActivity(dbService, object as any, actorUri, actor, create.id?.toString(), cacheFollowerActor);
             } catch (e) {
                 console.error("❌ Error processing Create:", e);
@@ -599,13 +659,22 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
         })
         .on(Update, async (ctx, update) => {
             try {
+                if (update.actorId && update.objectId && !sameOrigin(update.objectId.toString(), update.actorId.toString())) {
+                    return;
+                }
                 const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-                const object = await update.getObject({ documentLoader: docLoader }).catch(() => null) || await update.getObject(ctx).catch(() => null);
+                const object = await loadWithFallback(
+                    () => update.getObject({ documentLoader: docLoader }),
+                    () => update.getObject(ctx),
+                );
                 if (!object) return;
 
                 let author: any = null;
                 if (object instanceof Note || object instanceof Article || object instanceof Audio) {
-                    author = await update.getActor({ documentLoader: docLoader }).catch(() => null) || await update.getActor(ctx).catch(() => null);
+                    author = await loadWithFallback(
+                        () => update.getActor({ documentLoader: docLoader }),
+                        () => update.getActor(ctx),
+                    );
                 }
                 await handleUpdateObject(dbService, object, update.actorId?.toString(), author, cacheFollowerActor);
             } catch (e) {

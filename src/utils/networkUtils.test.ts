@@ -58,6 +58,22 @@ describe('isSafeUrl', () => {
         expect(await networkUtils.isSafeUrl('http://[fd00::1]')).toBe(false);
         expect(await networkUtils.isSafeUrl('http://[::ffff:192.168.1.1]')).toBe(false);
         expect(await networkUtils.isSafeUrl('http://[::ffff:127.0.0.1]')).toBe(false);
+        // Hex-encoded IPv4-mapped IPv6 (as normalized by Node's URL parser)
+        expect(await networkUtils.isSafeUrl('http://[::ffff:a9fe:a9fe]/latest/meta-data/')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://[::ffff:7f00:1]/')).toBe(false);
+        // Special-use IPv4 ranges (RFC 6598 CGNAT, RFC 2544 benchmark, TEST-NETs, multicast/reserved)
+        expect(await networkUtils.isSafeUrl('http://100.64.0.1')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://100.127.255.254')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://198.18.0.1')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://198.19.255.254')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://192.0.2.1')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://198.51.100.1')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://203.0.113.1')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://224.0.0.1')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://240.0.0.1')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://[::]')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://[ff02::1]')).toBe(false);
+        expect(await networkUtils.isSafeUrl('http://[2001:db8::1]')).toBe(false);
     });
 
     test('allows public IPs directly', async () => {

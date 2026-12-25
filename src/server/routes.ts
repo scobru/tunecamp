@@ -40,6 +40,7 @@ import { createTaskRoutes } from "./routes/admin/tasks.js";
 import { createRadioRoutes } from "./routes/api/radio.js";
 import { createLifecycleRoutes } from "./routes/api/lifecycle.js";
 import { requireModuleEnabled } from "./middleware/moduleGuard.js";
+import { rateLimit } from "./middleware/rateLimit.js";
 
 import { createEmbedRoutes } from "./routes/embed/embed.routes.js";
 
@@ -76,8 +77,14 @@ export function registerRoutes(
 		res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });
 	});
 
-	// Scope fedify to federation paths only — global use() was blocking ALL requests
+	// Scope fedify to federation paths only — global use() was blocking ALL requests.
+	// Rate-limit ActivityPub inbox POSTs to blunt unauthenticated keyId fetch abuse.
 	const fedifyMiddleware = integrateFederation(federation, () => undefined);
+	const inboxRateLimiter = rateLimit({
+		windowMs: 60 * 1000,
+		max: 60,
+		message: "Too many inbox requests, please try again later.",
+	});
 	app.use((req, res, next) => {
 		const p = req.path;
 		if (
@@ -93,6 +100,9 @@ export function registerRoutes(
 			p.startsWith("/nodeinfo/") ||
 			p === "/inbox"
 		) {
+			if (req.method === "POST" && (p === "/inbox" || /^\/users\/[^/]+\/inbox$/.test(p))) {
+				return inboxRateLimiter(req, res, () => fedifyMiddleware(req, res, next));
+			}
 			return fedifyMiddleware(req, res, next);
 		}
 		next();
