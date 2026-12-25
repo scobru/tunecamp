@@ -54,7 +54,7 @@ export default defineConfig({
 						items: [
 							{ text: "Quick Start", link: "/getting-started" },
 							{ text: "Adding Music", link: "/adding-music" },
-							{ text: "Google Drive Folder", link: "/google-drive" },
+							{ text: "Google Drive Folders", link: "/google-drive" },
 							{ text: "Instance Setup Wizard", link: "/setup-wizard" },
 							{ text: "Deploy on Railway", link: "/railway" },
 							{ text: "API & Services Setup", link: "/api-setup-guide" },
@@ -155,7 +155,7 @@ export default defineConfig({
 						items: [
 							{ text: "Avvio Rapido", link: "/it/getting-started" },
 							{ text: "Aggiungere Musica", link: "/it/adding-music" },
-							{ text: "Cartella Google Drive", link: "/it/google-drive" },
+							{ text: "Cartelle Google Drive", link: "/it/google-drive" },
 							{ text: "Wizard di Configurazione", link: "/it/setup-wizard" },
 							{ text: "Deploy su Railway", link: "/it/railway" },
 							{

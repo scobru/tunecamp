@@ -1,6 +1,6 @@
-# Google Drive Folder
+# Google Drive Folders
 
-Link one Google Drive folder and listen to the music in it from TuneCamp. The
+Link one or more Google Drive folders and listen to their music from TuneCamp. The
 link is read-only: nothing on Drive is changed, and the files are not copied to
 your server.
 
@@ -16,13 +16,17 @@ you share with it. Unlike a personal login, it does not expire.
    downloaded file private.
 3. On Google Drive, share your music folder with the service account's email
    (`…@….iam.gserviceaccount.com`) as **Viewer**.
-4. In TuneCamp, open **`/admin` → Storage → Google Drive Folder**, paste the
+4. In TuneCamp, open **`/admin` → Storage → Google Drive Folders**, paste the
    folder link and the content of the JSON file, and press **Connect**.
+
+To link another folder, share it with the same email, paste its link under the
+ones already linked and press **Add folder**. The key is not needed again.
+**Remove** unlinks a single folder.
 
 Google Workspace organisations may block the creation of service account keys;
 an administrator has to allow it. The key is stored in the instance database, so
 it is also inside your backups. To revoke access, delete the key in Google Cloud
-or stop sharing the folder.
+or stop sharing the folders.
 
 ## What to expect
 
@@ -31,14 +35,15 @@ or stop sharing the folder.
   its folder.
 - **Albums are private.** Listeners do not see them until you publish them.
 - **Each first-level subfolder becomes a playlist**, with all the music below it
-  in file name order. Files directly in the linked folder get no playlist. The
+  in file name order. Files directly in a linked folder get no playlist. The
   playlists are private; making one public lets listeners play its tracks. Each
   sync brings them back in line with Drive, folder names included, but keeps a
   name you changed in TuneCamp and local tracks you added, and does not re-create
   a playlist you deleted.
-- **The folder is checked every hour**, or at once with **Sync now**. New files
-  are added and removed files leave the library, playlists included. If Drive
-  cannot be read, the library stays as it is.
+- **The folders are checked every hour**, or at once with **Sync now**. New files
+  are added and removed files leave the library, playlists included. If one
+  of the folders cannot be read, the library stays as it is and the panel names
+  that folder: share it again or remove it.
 - **Formats**: MP3, FLAC, OGG, Opus, WAV, M4A and AAC, sent as they are. There is
   no transcoding, so ALAC files (some `.m4a`) play only where the browser or app
   supports them.
@@ -49,5 +54,5 @@ or stop sharing the folder.
 - A file replaced in place keeps its old tags. Delete the track and sync again to
   re-read them.
 
-**Disconnect** deletes the key and removes the folder's tracks and playlists from the library.
+**Disconnect** deletes the key and removes the tracks and playlists of every folder from the library.
 Your files on Drive stay where they are.

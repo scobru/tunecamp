@@ -5,6 +5,7 @@ import { DriveFolderCard } from './DriveFolderCard'
 const api = vi.hoisted(() => ({
   getDriveFolder: vi.fn(),
   connectDriveFolder: vi.fn(),
+  removeDriveFolder: vi.fn(),
   syncDriveFolder: vi.fn(),
   disconnectDriveFolder: vi.fn(),
 }))
@@ -13,8 +14,9 @@ vi.mock('../../utils/notify', () => ({ notify: { error: vi.fn() } }))
 const confirmMock = vi.hoisted(() => vi.fn())
 vi.mock('@/utils/confirm', () => ({ confirm: confirmMock }))
 
-const disconnected = { connected: false, folderName: null, lastSync: null, trackCount: 0, sync: null }
-const connected = { ...disconnected, connected: true, folderName: 'My Music', trackCount: 2 }
+const disconnected = { connected: false, folders: [], clientEmail: null, lastSync: null, trackCount: 0, sync: null }
+const connected = { ...disconnected, connected: true, folders: [{ id: 'one', name: 'My Music' }], clientEmail: 'reader@example.com', trackCount: 2 }
+const two = { ...connected, folders: [...connected.folders, { id: 'two', name: 'More' }] }
 
 describe('DriveFolderCard', () => {
   beforeEach(() => vi.clearAllMocks())
@@ -30,6 +32,21 @@ describe('DriveFolderCard', () => {
     expect(api.connectDriveFolder).toHaveBeenCalledWith('folder-link', '{}')
   })
 
+  it('adds a second folder with the stored key, then removes it', async () => {
+    api.getDriveFolder.mockResolvedValue(connected)
+    api.connectDriveFolder.mockResolvedValue(two)
+    api.removeDriveFolder.mockResolvedValue(connected)
+    confirmMock.mockResolvedValue(true)
+    render(<DriveFolderCard />)
+    fireEvent.change(await screen.findByLabelText('Folder link'), { target: { value: 'second-link' } })
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Add folder' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Remove More' }))
+    expect(api.connectDriveFolder).toHaveBeenCalledWith('second-link', undefined)
+    await waitFor(() => expect(screen.queryByText('More')).toBeNull())
+    expect(api.removeDriveFolder).toHaveBeenCalledWith('two')
+  })
+
   it('disconnects only after confirmation', async () => {
     api.getDriveFolder.mockResolvedValue(connected)
     api.disconnectDriveFolder.mockResolvedValue(disconnected)
@@ -40,6 +57,6 @@ describe('DriveFolderCard', () => {
     await waitFor(() => expect(confirmMock).toHaveBeenCalledTimes(1))
     expect(api.disconnectDriveFolder).not.toHaveBeenCalled()
     fireEvent.click(button)
-    expect(await screen.findByLabelText('Folder link')).toBeInTheDocument()
+    expect(await screen.findByLabelText(/Service account key/)).toBeInTheDocument()
   })
 })

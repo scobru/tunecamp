@@ -385,6 +385,7 @@ export const adminApi = {
     getDriveFolder: () => handleResponse(api.get<DriveFolderStatus>('admin/storage/gdrive')),
     connectDriveFolder: (folder: string, serviceAccount?: string) =>
         handleResponse(api.put<DriveFolderStatus>('admin/storage/gdrive', { folder, serviceAccount })),
+    removeDriveFolder: (id: string) => handleResponse(api.delete<DriveFolderStatus>(`admin/storage/gdrive/folders/${id}`)),
     syncDriveFolder: () => handleResponse(api.post<DriveFolderStatus>('admin/storage/gdrive/sync')),
     disconnectDriveFolder: () => handleResponse(api.delete<DriveFolderStatus>('admin/storage/gdrive')),
     getSystemResources: () => handleResponse(api.get<SystemResources>('admin/system/resources')),

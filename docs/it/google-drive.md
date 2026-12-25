@@ -1,7 +1,7 @@
-# Cartella Google Drive
+# Cartelle Google Drive
 
-Collega una cartella di Google Drive e ascolta da TuneCamp la musica che
-contiene. Il collegamento è in sola lettura: su Drive non cambia nulla e i file
+Collega una o più cartelle di Google Drive e ascolta da TuneCamp la musica che
+contengono. Il collegamento è in sola lettura: su Drive non cambia nulla e i file
 non vengono copiati sul tuo server.
 
 ## Configurazione
@@ -16,13 +16,17 @@ condividi con lei. A differenza di un accesso personale, non scade.
    JSON*, e conserva il file scaricato in un posto privato.
 3. Su Google Drive condividi la cartella della musica con l'email del service
    account (`…@….iam.gserviceaccount.com`) come **Visualizzatore**.
-4. In TuneCamp apri **`/admin` → Storage → Google Drive Folder**, incolla il link
+4. In TuneCamp apri **`/admin` → Storage → Google Drive Folders**, incolla il link
    della cartella e il contenuto del file JSON, e premi **Connect**.
+
+Per collegare un'altra cartella condividila con la stessa email, incolla il link
+sotto quelle già collegate e premi **Add folder**. La chiave non serve di nuovo.
+**Remove** scollega una sola cartella.
 
 Le organizzazioni Google Workspace possono bloccare la creazione delle chiavi: in
 quel caso deve permetterla un amministratore. La chiave è salvata nel database
 dell'istanza, quindi è anche nei tuoi backup. Per revocare l'accesso elimina la
-chiave su Google Cloud o smetti di condividere la cartella.
+chiave su Google Cloud o smetti di condividere le cartelle.
 
 ## Cosa aspettarsi
 
@@ -32,15 +36,16 @@ chiave su Google Cloud o smetti di condividere la cartella.
 - **Gli album sono privati.** Gli ascoltatori non li vedono finché non li
   pubblichi.
 - **Ogni sottocartella di primo livello diventa una playlist**, con tutta la
-  musica che contiene in ordine di nome del file. I file sciolti nella cartella
+  musica che contiene in ordine di nome del file. I file sciolti in una cartella
   collegata non finiscono in nessuna playlist. Le playlist sono private;
   rendendone una pubblica, gli ascoltatori possono sentirne i brani. Ogni
   sincronizzazione le riallinea a Drive, nomi delle cartelle compresi, ma mantiene
   il nome che hai cambiato in TuneCamp e i brani locali che hai aggiunto, e non
   ricrea una playlist che hai eliminato.
-- **La cartella viene controllata ogni ora**, o subito con **Sync now**. I file
+- **Le cartelle vengono controllate ogni ora**, o subito con **Sync now**. I file
   nuovi si aggiungono e quelli tolti escono dalla libreria, playlist comprese. Se
-  Drive non è leggibile, la libreria resta com'è.
+  una delle cartelle non è leggibile, la libreria resta com'è e il pannello ne
+  indica il nome: condividila di nuovo o rimuovila.
 - **Formati**: MP3, FLAC, OGG, Opus, WAV, M4A e AAC, inviati così come sono. Non
   c'è transcodifica, quindi i file ALAC (alcuni `.m4a`) si sentono solo dove il
   browser o l'app li supporta.
@@ -51,5 +56,5 @@ chiave su Google Cloud o smetti di condividere la cartella.
 - Un file sostituito sul posto mantiene i vecchi tag. Per rileggerli elimina il
   brano e sincronizza di nuovo.
 
-**Disconnect** cancella la chiave e toglie dalla libreria i brani e le playlist della cartella.
+**Disconnect** cancella la chiave e toglie dalla libreria i brani e le playlist di tutte le cartelle.
 I tuoi file su Drive restano dove sono.

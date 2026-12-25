@@ -448,7 +448,7 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 		},
 	);
 
-	// --- Google Drive folder (read-only). Root/system admins only. ---
+	// --- Google Drive folders (read-only). Root/system admins only. ---
 	const DRIVE_TASK = "gdrive-sync";
 	const requireSystemAdmin = (req: AuthenticatedRequest, res: any, next: any) => {
 		if (
@@ -481,7 +481,7 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 		res.json(driveStatus());
 	});
 
-	/** PUT /api/admin/storage/gdrive — link a folder and start the first sync. */
+	/** PUT /api/admin/storage/gdrive — link one more folder and start a sync. */
 	router.put("/storage/gdrive", requireSystemAdmin, requireDriveIdle, async (req: AuthenticatedRequest, res: any) => {
 		const { folder, serviceAccount } = req.body ?? {};
 		if (typeof folder !== "string" || (serviceAccount !== undefined && typeof serviceAccount !== "string")) {
@@ -505,7 +505,18 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 		res.json(driveStatus());
 	});
 
-	/** DELETE /api/admin/storage/gdrive — unlink and drop the folder's tracks; Drive is untouched. */
+	/** DELETE /api/admin/storage/gdrive/folders/:id — unlink one folder; the sync started here drops its tracks. */
+	router.delete("/storage/gdrive/folders/:id", requireSystemAdmin, requireDriveIdle, (req: AuthenticatedRequest, res: any) => {
+		try {
+			driveFolder.removeFolder(req.params.id as string);
+			startDriveSync();
+			res.json(driveStatus());
+		} catch (error: any) {
+			res.status(error.statusCode || 500).json({ error: error.message });
+		}
+	});
+
+	/** DELETE /api/admin/storage/gdrive — unlink every folder and drop their tracks; Drive is untouched. */
 	router.delete("/storage/gdrive", requireSystemAdmin, requireDriveIdle, (_req: AuthenticatedRequest, res: any) => {
 		driveFolder.disconnect();
 		res.json(driveStatus());

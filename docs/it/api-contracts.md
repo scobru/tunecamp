@@ -162,10 +162,11 @@ Richiede una sessione autenticata (`requireUser`). Vedi [ai-integrations.md](./a
 | `GET`  | `/api/admin/stats` | Statistiche di utilizzo del server e del database |
 | `GET`  | `/api/admin/system/resources` | Snapshot in tempo reale delle risorse del processo/host — CPU, memoria, RAM dell'host, dimensioni del database SQLite e attività in background in esecuzione (solo per amministratori root) |
 | `GET`  | `/api/admin/storage/overview` | Utilizzo del disco a livello di istanza e suddivisione per utente (solo per amministratori root) |
-| `GET` | `/api/admin/storage/gdrive` | Cartella Google Drive collegata: nome, numero di brani, ultima sincronizzazione. Non restituisce mai la chiave (solo per amministratori root) |
-| `PUT` | `/api/admin/storage/gdrive` | Collega una cartella e avvia la sincronizzazione. Body: `folder` (link o id), `serviceAccount` (chiave JSON come testo; omettila per tenere quella salvata) |
-| `POST` | `/api/admin/storage/gdrive/sync` | Sincronizza subito la cartella; `409` se una sincronizzazione è in corso |
-| `DELETE` | `/api/admin/storage/gdrive` | Cancella la chiave e toglie i brani della cartella dalla libreria |
+| `GET` | `/api/admin/storage/gdrive` | Cartelle Google Drive collegate (`folders`: id e nome), numero di brani, ultima sincronizzazione. Non restituisce mai la chiave (solo per amministratori root) |
+| `PUT` | `/api/admin/storage/gdrive` | Collega un'altra cartella e avvia la sincronizzazione. Body: `folder` (link o id), `serviceAccount` (chiave JSON come testo; omettila per tenere quella salvata) |
+| `POST` | `/api/admin/storage/gdrive/sync` | Sincronizza subito le cartelle; `409` se una sincronizzazione è in corso |
+| `DELETE` | `/api/admin/storage/gdrive/folders/:id` | Scollega una cartella e avvia la sincronizzazione, che ne toglie i brani. `400` se è l'unica collegata, `409` se una sincronizzazione è in corso |
+| `DELETE` | `/api/admin/storage/gdrive` | Cancella la chiave e toglie i brani di tutte le cartelle dalla libreria |
 
 > L'acquisizione di contenuti P2P (Soulseek, BitTorrent, yt-dlp) è stata spostata dal backend all'[app desktop Sidecamp](./sidecamp.md); i precedenti endpoint `/api/admin/torrents*` non esistono più.
 
