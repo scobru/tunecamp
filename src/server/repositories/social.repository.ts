@@ -1,5 +1,6 @@
 import type { Database as DatabaseType } from "better-sqlite3";
 import type { Follower, RemoteActor, TrackWithPlayCount, ArtistWithPlayCount, PlayHistoryEntry } from "../core/database.types.js";
+import { hideArtistSecrets } from "./artist.repository.js";
 
 export class SocialRepository {
     constructor(protected db: DatabaseType) {}
@@ -308,7 +309,7 @@ export class SocialRepository {
             )`;
         }
 
-        return this.db.prepare(`
+        const rows = this.db.prepare(`
             SELECT a.*, COUNT(ph.id) as play_count
             FROM play_history ph
             JOIN tracks t ON ph.track_id = t.id
@@ -319,5 +320,6 @@ export class SocialRepository {
             ORDER BY play_count DESC
             LIMIT ?
         `).all(days, limit) as ArtistWithPlayCount[];
+        return rows.map(hideArtistSecrets);
     }
 }

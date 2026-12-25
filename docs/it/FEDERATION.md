@@ -88,6 +88,10 @@ I server remoti (es. Mastodon) memorizzano la chiave pubblica di un attore la pr
 
 Per risolvere questo problema, vai in **Admin → Identity → scheda dell'artista → "Refresh federation"** (`POST /api/admin/artists/:id/refresh-identity`). Questo assicura che l'artista possieda una coppia di chiavi RSA valida e trasmette una richiesta `Update(Person)` firmata ai follower e al relay, forzando i nodi remoti a scaricare nuovamente il descrittore dell'attore aggiornando la chiave memorizzata. L'azione è idempotente e sicura da rieseguire.
 
+### Sostituire chiavi che potrebbero essere trapelate
+
+**Admin → Identity → Site Actor → "Rotate all keys"** (`POST /api/admin/system/rotate-ap-keys`, solo root admin) genera nuove coppie di chiavi per l'attore dell'istanza e per ogni artista, poi trasmette un `Update` firmato ai follower. Follower e post restano. Un server remoto che conserva ancora la vecchia chiave può rifiutare gli invii finché non scarica quella nuova; se il problema persiste, riesegui "Refresh federation" per quell'artista. I vecchi backup contengono ancora le vecchie chiavi.
+
 ---
 
 ## Cosa accetta l'inbox
