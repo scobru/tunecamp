@@ -198,11 +198,13 @@ export class GoogleDriveFolder {
 	/**
 	 * One private playlist per first-level subfolder, holding every track below it.
 	 * Only Drive tracks are touched, so local tracks the owner adds stay. A playlist
-	 * the owner deleted is not created again, and a renamed one keeps its name.
+	 * the owner deleted is not created again. Its name follows the folder on Drive
+	 * until the owner renames it here.
 	 */
 	private syncPlaylists(files: DriveFile[]): void {
 		const { db } = this.database;
-		const playlists: Record<string, number> = JSON.parse(this.database.getSetting("gdrivePlaylists") || "{}");
+		// `name` is the folder name last applied; 8.2.0 stored the bare playlist id.
+		const playlists: Record<string, number | { id: number; name: string }> = JSON.parse(this.database.getSetting("gdrivePlaylists") || "{}");
 		const trackIds = new Map(this.linkedTracks().map((t) => [t.external_id, t.id]));
 
 		const sections = new Map<string, { name: string; tracks: number[] }>();
@@ -225,14 +227,23 @@ export class GoogleDriveFolder {
 
 		db.transaction(() => {
 			for (const [folderId, { name, tracks }] of sections) {
-				const id = playlists[folderId] ??= this.database.createPlaylist(name, owner?.username ?? "admin", "From Google Drive");
-				if (!this.database.getPlaylist(id)) continue;
+				const link = playlists[folderId]
+					?? { id: this.database.createPlaylist(name, owner?.username ?? "admin", "From Google Drive"), name };
+				const { id, name: lastName } = typeof link === "number" ? { id: link, name: undefined } : link;
+				playlists[folderId] = { id, name };
+				const playlist = this.database.getPlaylist(id);
+				if (!playlist) continue;
+				// Without a last name nobody can tell who renamed what: Drive wins that once.
+				if (playlist.name !== name && (lastName === undefined || playlist.name === lastName)) {
+					this.database.updatePlaylistDetails(id, name);
+				}
 				clear.run(id, DRIVE_SERVICE);
 				const { position } = last.get(id) as { position: number };
 				tracks.forEach((trackId, i) => add.run(id, trackId, position + i + 1));
 			}
-			for (const [folderId, id] of Object.entries(playlists)) {
+			for (const [folderId, link] of Object.entries(playlists)) {
 				if (sections.has(folderId)) continue;
+				const id = typeof link === "number" ? link : link.id;
 				clear.run(id, DRIVE_SERVICE);
 				if (this.database.getPlaylistTracks(id).length === 0) this.database.deletePlaylist(id);
 				delete playlists[folderId];

@@ -33,8 +33,9 @@ or stop sharing the folder.
 - **Each first-level subfolder becomes a playlist**, with all the music below it
   in file name order. Files directly in the linked folder get no playlist. The
   playlists are private; making one public lets listeners play its tracks. Each
-  sync brings them back in line with Drive, but keeps a name you changed and
-  local tracks you added, and does not re-create a playlist you deleted.
+  sync brings them back in line with Drive, folder names included, but keeps a
+  name you changed in TuneCamp and local tracks you added, and does not re-create
+  a playlist you deleted.
 - **The folder is checked every hour**, or at once with **Sync now**. New files
   are added and removed files leave the library, playlists included. If Drive
   cannot be read, the library stays as it is.

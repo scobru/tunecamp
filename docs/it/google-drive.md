@@ -35,8 +35,9 @@ chiave su Google Cloud o smetti di condividere la cartella.
   musica che contiene in ordine di nome del file. I file sciolti nella cartella
   collegata non finiscono in nessuna playlist. Le playlist sono private;
   rendendone una pubblica, gli ascoltatori possono sentirne i brani. Ogni
-  sincronizzazione le riallinea a Drive, ma mantiene il nome che hai cambiato e i
-  brani locali che hai aggiunto, e non ricrea una playlist che hai eliminato.
+  sincronizzazione le riallinea a Drive, nomi delle cartelle compresi, ma mantiene
+  il nome che hai cambiato in TuneCamp e i brani locali che hai aggiunto, e non
+  ricrea una playlist che hai eliminato.
 - **La cartella viene controllata ogni ora**, o subito con **Sync now**. I file
   nuovi si aggiungono e quelli tolti escono dalla libreria, playlist comprese. Se
   Drive non è leggibile, la libreria resta com'è.
