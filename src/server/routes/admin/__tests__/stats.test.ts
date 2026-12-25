@@ -198,7 +198,7 @@ describe('Stats Routes', () => {
         test('a dead followed AP instance is dropped from the directory', async () => {
             mockFederatedDiscoveryService.getCommunitySites.mockReturnValue([]);
             mockDbService.getFollowedActors.mockReturnValue([
-                { uri: 'https://198.51.100.7/actor', name: 'Dead', username: 'site', summary: '', last_seen: 'long ago' }
+                { uri: 'https://8.8.8.8/actor', name: 'Dead', username: 'site', summary: '', last_seen: 'long ago' }
             ]);
             mockFetch.mockResolvedValue({ ok: true, json: async () => ({ message: 'hello from nginx' }) });
 
@@ -213,7 +213,7 @@ describe('Stats Routes', () => {
     describe('GET /api/stats/network/tracks', () => {
         test('returns local and federated tracks and posts', async () => {
             mockFederatedDiscoveryService.getCommunitySites.mockReturnValue([
-                { url: 'https://203.0.113.5', name: 'Remote' }
+                { url: 'https://1.1.1.1', name: 'Remote' }
             ]);
 
             mockFetch.mockResolvedValue({
