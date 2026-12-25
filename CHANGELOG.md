@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **Renaming a folder on Google Drive did not rename its playlist.** The next sync now applies the new folder name, unless the playlist was renamed in TuneCamp. The first sync after this update sets every Drive playlist to its folder's name, because earlier versions did not record which side a rename came from.
 - **Custom playlist covers did not load after a page reload.** The API returned the file path on the server instead of a URL; `coverPath` in `GET /api/playlists` and `GET /api/playlists/:id` is now `/api/playlists/:id/cover?v=…`.
 - **The AI Library Assistant ignored new messages in a long chat.** The server kept the first 8 messages instead of the last 8.
 - **Playlists loaded slowly in the library and led to "Too many requests".** The list asked for up to four covers per playlist, each costing two API calls, even for albums with no artwork (every Google Drive album), so opening it twice could use up the 1000 requests per 15 minutes. It now asks only for covers that exist, directly and as they scroll into view; cover images have their own limit (5000 per 15 minutes; `ext:` covers stay on the API one). `GET /api/playlists` reads all covers in two queries instead of one per playlist and genre, is cached for a few seconds, and returns `trackCount` for user playlists, which was missing. The web app shows an already opened list or playlist at once and refreshes it in the background.

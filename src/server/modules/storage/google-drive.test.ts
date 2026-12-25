@@ -129,6 +129,28 @@ describe("GoogleDriveFolder", () => {
 			expect(playlists()).toEqual([{ name: "Second", isPublic: 0, tracks: ["2 Two", "10 Ten", "Below"] }]);
 		});
 
+		it("follows a folder renamed on Drive, unless the owner renamed the playlist", async () => {
+			await drive.sync();
+			tree[FOLDER][0].name = "Renamed";
+			await drive.sync();
+			expect(playlists().map((p) => p.name)).toEqual(["Renamed"]);
+
+			db.updatePlaylistDetails(db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS)[0].id, "Mine");
+			tree[FOLDER][0].name = "Renamed again";
+			await drive.sync();
+			await drive.sync();
+			expect(playlists().map((p) => p.name)).toEqual(["Mine"]);
+		});
+
+		it("applies a folder rename made before folder names were stored", async () => {
+			await drive.sync();
+			const [{ id }] = db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS);
+			db.setSetting("gdrivePlaylists", JSON.stringify({ "album-folder-1": id }));
+			tree[FOLDER][0].name = "Renamed";
+			await drive.sync();
+			expect(playlists().map((p) => p.name)).toEqual(["Renamed"]);
+		});
+
 		it("keeps the owner's changes: new name, added local track, deletion", async () => {
 			await drive.sync();
 			const [{ id }] = db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS);
