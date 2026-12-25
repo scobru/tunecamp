@@ -152,6 +152,18 @@ describe('Artists Routes', () => {
             expect(response.body.name).toBe('Artist 1');
         });
 
+        test('lists Google Drive tracks with no album to admins only', async () => {
+            mockDatabase.getArtist.mockReturnValue({ id: 1, name: 'Artist 1', slug: 'artist-1' });
+            mockDatabase.getTracksByArtist.mockReturnValue([
+                { id: 1, album_id: null, title: 'Drive', service: 'google-drive', file_path: null },
+                { id: 2, album_id: null, title: 'Link', service: 'link', file_path: null }
+            ]);
+            const titles = async (isAdmin: string) =>
+                (await request(app).get('/api/artists/1').set('x-is-admin', isAdmin)).body.tracks.map((t: any) => t.title);
+            expect(await titles('false')).toEqual(['Link']);
+            expect(await titles('true')).toEqual(['Drive', 'Link']);
+        });
+
         test('returns artist with private album if user has starred a track in it', async () => {
             const artist = { id: 1, name: 'Artist 1', slug: 'artist-1', visibility: 'public' };
             mockDatabase.getArtist.mockReturnValue(artist);

@@ -10,6 +10,7 @@ import type { CatalogService } from "../../modules/catalog/catalog.service.js";
 import type { DiscoveryService } from "../../modules/catalog/discovery.service.js";
 import { BadRequestError, NotFoundError } from "../../common/errors.js";
 import { serveCachedList, invalidateListCacheOnMutation } from "../../common/list-cache.js";
+import { DRIVE_SERVICE } from "../../modules/storage/drive-constants.js";
 import type { ServiceContainer } from "../../core/container.js";
 
 /**
@@ -256,7 +257,7 @@ export function createArtistsRoutes(container: ServiceContainer): Router {
              const looseTracks = allArtistTracks.filter(track => {
                  if (track.album_id) return false; // not loose track
                  if (isAdmin) return true;
-                 const trackVisibility = (track as any).visibility || 'public';
+                 const trackVisibility = (track as any).visibility || (track.service === DRIVE_SERVICE ? 'private' : 'public');
                  if (trackVisibility === 'public' || trackVisibility === 'unlisted') return true;
                  if (req.userId && (track as any).owner_id === req.userId) return true;
                  if (starredTrackIds.has(track.id)) return true;
