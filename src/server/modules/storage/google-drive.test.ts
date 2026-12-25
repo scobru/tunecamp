@@ -100,6 +100,39 @@ describe("GoogleDriveFolder", () => {
 		expect(db.db.prepare("SELECT COUNT(*) AS n FROM albums WHERE title = 'First Album'").get().n).toBe(0);
 	});
 
+	it("does not bring back a track the owner deleted, until its folder is linked again", async () => {
+		await drive.sync();
+		db.deleteTracksBatch(tracks().map((t) => t.id));
+		expect(await drive.sync()).toEqual({ added: 0, removed: 0, failed: 0 });
+		tree[FOLDER].push({ id: "file-new", name: "New.mp3", mimeType: "audio/mpeg", size: "10" });
+		await drive.sync();
+		expect(tracks().map((t) => t.title)).toEqual(["New"]);
+		expect(db.db.prepare("SELECT COUNT(*) AS n FROM albums WHERE title = 'First Album'").get().n).toBe(0);
+
+		drive.disconnect();
+		await drive.connect(FOLDER, KEY);
+		expect((await drive.sync()).added).toBe(3);
+	});
+
+	it("respects deletions made right after updating from a version that did not record imports", async () => {
+		await drive.sync();
+		db.db.prepare("DELETE FROM settings WHERE key = 'gdriveImported'").run();
+		drive = new GoogleDriveFolder(db);
+		db.deleteTracksBatch(tracks().map((t) => t.id));
+		expect((await drive.sync()).added).toBe(0);
+	});
+
+	it("retries a file whose import failed", async () => {
+		const impl = get.getMockImplementation();
+		get.mockImplementation(async (url: string, config: any) => {
+			if (config.params.alt === "media") throw httpError(500);
+			return impl(url, config);
+		});
+		expect(await drive.sync()).toEqual({ added: 0, removed: 0, failed: 2 });
+		get.mockImplementation(impl);
+		expect((await drive.sync()).added).toBe(2);
+	});
+
 	describe("playlists", () => {
 		const playlists = () => (db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS) as any[]).map((p) => ({
 			name: p.name, isPublic: p.isPublic, tracks: db.getPlaylistTracks(p.id).map((t: any) => t.title),

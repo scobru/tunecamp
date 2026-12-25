@@ -14,6 +14,19 @@ interface SortConfig {
   direction: "asc" | "desc";
 }
 
+const isDrive = (t: any) => t.service === "google-drive" && !t.file_path;
+// Releases, drafts included, and published albums stay out: quick selection feeds bulk deletion.
+const isPrivateLibrary = (t: any) =>
+  !t.album_id || (!t.album_is_release && t.album_visibility === "private");
+
+const QUICK_SELECTIONS = [
+  { label: "Server", matches: (t: any) => !!(t.file_path || t.lossless_path) && isPrivateLibrary(t) },
+  { label: "Google Drive", matches: (t: any) => isDrive(t) && isPrivateLibrary(t) },
+];
+
+// Keeps each request short and its body under the server's size limit.
+const DELETE_CHUNK = 500;
+
 export const AdminTracksList = ({ mine }: { mine?: boolean }) => {
   const [tracks, setTracks] = useState<any[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string | number>>(new Set());
@@ -23,6 +36,7 @@ export const AdminTracksList = ({ mine }: { mine?: boolean }) => {
   const [aiAvailable, setAiAvailable] = useState(false);
   const [sortConfig, setSortConfig] = useState<SortConfig>({ key: "title", direction: "asc" });
   const [loading, setLoading] = useState(true);
+  const [deleting, setDeleting] = useState(false);
 
   const configStatus = useConfigStore(s => s.status);
   const isConfigOpenRouter = useConfigStore(s => s.isConfigured("openrouter"));
@@ -99,6 +113,13 @@ export const AdminTracksList = ({ mine }: { mine?: boolean }) => {
     return `${aiContextTracks.length} tracks`;
   }, [aiContextTracks, selectedIds.size, searchTerm]);
 
+  const quickSelections = useMemo(
+    () => QUICK_SELECTIONS
+      .map(({ label, matches }) => ({ label, ids: filteredAndSortedTracks.filter(matches).map(t => t.id) }))
+      .filter(({ ids }) => ids.length > 0),
+    [filteredAndSortedTracks],
+  );
+
   const requestSort = (key: SortKey) => {
     let direction: "asc" | "desc" = "asc";
     if (sortConfig.key === key && sortConfig.direction === "asc") {
@@ -144,16 +165,30 @@ export const AdminTracksList = ({ mine }: { mine?: boolean }) => {
   };
 
   const handleBatchDelete = async () => {
-    const count = selectedIds.size;
-    if (!await confirm(`Are you sure you want to delete ${count} tracks? This will also delete their files and cannot be undone.`)) return;
-    
+    const ids = Array.from(selectedIds);
+    const driveCount = tracks.filter(t => selectedIds.has(t.id) && isDrive(t)).length;
+    const effects = [
+      driveCount < ids.length && "Files on this server are deleted too and cannot be recovered.",
+      driveCount > 0 && `${driveCount} Google Drive tracks leave the library and the next syncs will not bring them back. Your files on Drive are not touched.`,
+    ].filter(Boolean).join(" ");
+    if (!await confirm(`Are you sure you want to delete ${ids.length} tracks? ${effects}`)) return;
+
+    setDeleting(true);
     try {
-      await API.deleteTracksBatch(Array.from(selectedIds), true);
-      setSelectedIds(new Set());
-      loadTracks();
+      let failed = 0;
+      for (let i = 0; i < ids.length; i += DELETE_CHUNK) {
+        const result = await API.deleteTracksBatch(ids.slice(i, i + DELETE_CHUNK), true);
+        failed += result.failed;
+      }
+      if (failed > 0) notify.error(null, `${failed} of ${ids.length} tracks could not be deleted`);
     } catch (e: any) {
       console.error(e);
       notify.error(e, "Failed to perform batch deletion");
+    } finally {
+      // Also after an error: earlier chunks are already gone.
+      setDeleting(false);
+      setSelectedIds(new Set());
+      loadTracks();
     }
   };
 
@@ -206,8 +241,9 @@ export const AdminTracksList = ({ mine }: { mine?: boolean }) => {
             <button 
               className="btn btn-sm btn-error btn-outline gap-2"
               onClick={handleBatchDelete}
+              disabled={deleting}
             >
-              <Trash2 size={16} /> Batch Delete
+              <Trash2 size={16} /> {deleting ? "Deleting…" : "Batch Delete"}
             </button>
           </div>
         </div>
@@ -249,6 +285,21 @@ export const AdminTracksList = ({ mine }: { mine?: boolean }) => {
           )}
         </div>
       </div>
+
+      {quickSelections.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-4 text-sm">
+          <span className="opacity-60">Select private tracks on:</span>
+          {quickSelections.map(({ label, ids }) => (
+            <button
+              key={label}
+              className="btn btn-xs btn-outline"
+              onClick={() => setSelectedIds(prev => new Set([...prev, ...ids]))}
+            >
+              {label} ({ids.length})
+            </button>
+          ))}
+        </div>
+      )}
 
       <table className="table">
         <thead>

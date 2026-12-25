@@ -11,7 +11,9 @@ import { DRIVE_KEY_SETTING, DRIVE_SERVICE } from "./drive-constants.js";
 import type { StreamResult } from "../media/media-engine.js";
 
 const EXTERNAL_ID_PREFIX = "ext:gdrive-file:";
-const SETTINGS = [DRIVE_KEY_SETTING, "gdriveFolders", "gdriveFolderId", "gdriveFolderName", "gdriveLastSync", "gdrivePlaylists"];
+/** Drive files already imported once: one of these without a track was deleted by the owner. */
+const IMPORTED_SETTING = "gdriveImported";
+const SETTINGS = [DRIVE_KEY_SETTING, "gdriveFolders", "gdriveFolderId", "gdriveFolderName", "gdriveLastSync", "gdrivePlaylists", IMPORTED_SETTING];
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const FILES_URL = "https://www.googleapis.com/drive/v3/files";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -77,7 +79,13 @@ function parseServiceAccount(raw: string): ServiceAccount {
 export class GoogleDriveFolder {
 	private token: { key: string; value: string; expiresAt: number } | null = null;
 
-	constructor(private database: DatabaseService) {}
+	constructor(private database: DatabaseService) {
+		// Up to 8.4 imports were not recorded: start from the tracks there are now,
+		// so that one deleted before the next sync already stays out.
+		if (this.database.getSetting(IMPORTED_SETTING) == null) {
+			this.database.setSetting(IMPORTED_SETTING, JSON.stringify(this.linkedTracks().map((t) => t.external_id)));
+		}
+	}
 
 	getStatus() {
 		const key = this.database.getSetting(DRIVE_KEY_SETTING);
@@ -136,7 +144,10 @@ export class GoogleDriveFolder {
 		this.token = null;
 	}
 
-	/** Mirrors the linked folders into the library: adds new files, drops the ones that are gone. */
+	/**
+	 * Mirrors the linked folders into the library: adds new files, drops the ones that
+	 * are gone. A track the owner deleted is not imported again while its file stays there.
+	 */
 	async sync(onProgress?: (done: number, total: number) => void): Promise<DriveSyncResult> {
 		const rawKey = this.database.getSetting(DRIVE_KEY_SETTING);
 		const folders = this.linkedFolders();
@@ -155,6 +166,7 @@ export class GoogleDriveFolder {
 			}
 		}
 
+		const imported = new Set<string>(JSON.parse(this.database.getSetting(IMPORTED_SETTING) || "[]"));
 		const known = new Set(
 			(this.database.db.prepare("SELECT external_id FROM tracks WHERE external_id LIKE ?")
 				.all(`${EXTERNAL_ID_PREFIX}%`) as { external_id: string }[]).map((r) => r.external_id),
@@ -162,7 +174,10 @@ export class GoogleDriveFolder {
 		// shortcut: a file replaced in place keeps its old tags, re-read on Drive's
 		// md5Checksum if people start editing files inside the folder.
 		// A linked folder may sit inside another one, so the same file can be listed twice.
-		const fresh = [...new Map(files.map((f) => [f.id, f])).values()].filter((f) => !known.has(EXTERNAL_ID_PREFIX + f.id));
+		const fresh = [...new Map(files.map((f) => [f.id, f])).values()].filter((f) => {
+			const externalId = EXTERNAL_ID_PREFIX + f.id;
+			return !known.has(externalId) && !imported.has(externalId);
+		});
 
 		let done = 0;
 		let failed = 0;
@@ -170,6 +185,7 @@ export class GoogleDriveFolder {
 		await Promise.all(fresh.map((file) => limit(async () => {
 			try {
 				this.addTrack(file, await this.readTags(rawKey, file));
+				known.add(EXTERNAL_ID_PREFIX + file.id);
 			} catch (error: any) {
 				failed++;
 				console.warn(`[GoogleDrive] Could not import "${file.name}": ${error.message}`);
@@ -178,6 +194,7 @@ export class GoogleDriveFolder {
 		})));
 
 		const present = new Set(files.map((f) => EXTERNAL_ID_PREFIX + f.id));
+		this.database.setSetting(IMPORTED_SETTING, JSON.stringify([...present].filter((id) => known.has(id) || imported.has(id))));
 		const gone = this.linkedTracks().filter((t) => !present.has(t.external_id));
 		this.removeTracks(gone.map((t) => t.id));
 		this.syncPlaylists(files);

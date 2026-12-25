@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- **Deleted Google Drive tracks came back at the next sync.** A track deleted in TuneCamp now stays out of the library while its file remains in the linked folder. Remove the folder and link it again to bring it back.
 - **Renaming a folder on Google Drive did not rename its playlist.** The next sync now applies the new folder name, unless the playlist was renamed in TuneCamp. The first sync after this update sets every Drive playlist to its folder's name, because earlier versions did not record which side a rename came from.
 - **Custom playlist covers did not load after a page reload.** The API returned the file path on the server instead of a URL; `coverPath` in `GET /api/playlists` and `GET /api/playlists/:id` is now `/api/playlists/:id/cover?v=…`.
 - **The AI Library Assistant ignored new messages in a long chat.** The server kept the first 8 messages instead of the last 8.
@@ -27,6 +28,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- **Quick selection of private tracks.** **My Catalog → Tracks** can select every private track stored on the server, or every one from Google Drive, ready for **Batch Delete**. Tracks in a release (drafts included) or in a published album are never picked, and an active search narrows the selection. Large deletions are sent in groups of 500, and tracks that could not be deleted are reported.
 - **More than one Google Drive folder.** **Admin → Storage → Google Drive Folders** now links any number of folders with the same service account key, and removes them one by one; the folder already linked stays. `PUT /api/admin/storage/gdrive` adds a folder instead of replacing the linked one, `GET` returns `folders` in place of `folderId`/`folderName`, and `DELETE /api/admin/storage/gdrive/folders/:id` unlinks one. If one folder cannot be read, the sync changes nothing and names it. See `docs/google-drive.md`.
 - **Playlist covers with the AI Library Assistant.** It can now find your playlists by name or from a `/playlists/ID` link, look for artwork in the external catalogs and propose a cover for one or more of them, with the same preview and **Apply** step as albums. Applied covers are saved in `playlists/covers/`. Automatic genre mixes are not included.
 - **Playlists that follow the Google Drive folder.** Each first-level subfolder of the linked Drive folder becomes a private playlist holding all the audio below it, in file name order, and every sync keeps it in line with Drive. A playlist you rename keeps its name, local tracks you add stay, and one you delete is not re-created. Disconnecting removes them. See `docs/google-drive.md`.

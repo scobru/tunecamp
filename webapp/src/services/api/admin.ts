@@ -141,7 +141,7 @@ export const adminApi = {
     deleteTrack: (id: string | number, deleteFile = false) =>
         handleResponse(api.delete(`tracks/${encodeURIComponent(String(id))}${deleteFile ? '?deleteFile=true' : ''}`)),
     deleteTracksBatch: (trackIds: (string | number)[], deleteFiles = false) =>
-        handleResponse(api.delete('tracks/batch', { data: { trackIds, deleteFiles } })),
+        handleResponse(api.delete<{ success: number; failed: number }>('tracks/batch', { data: { trackIds, deleteFiles } })),
     getTrackMetadata: (id: string | number) => handleResponse(api.get<any>(`tracks/${encodeURIComponent(String(id))}/metadata`)),
 
     searchTrackMetadata: (query: string) => handleResponse(api.get<any[]>(`tracks/search-metadata?q=${encodeURIComponent(query)}`)),
