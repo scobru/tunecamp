@@ -222,6 +222,24 @@ describe('ActivityPub Outbound Article Federation Tests', () => {
         expect(response.status).toBe(404);
     });
 
+    test('GET /ap/note/reply/:id should return 404 if stored actor_uri is not on the local origin', async () => {
+        const replyUri = "https://sudorecords.scobrudot.dev/api/ap/note/reply/spoofed";
+        (mockDb.getApReply as jest.Mock).mockReturnValue({
+            id: 8,
+            note_id: "https://sudorecords.scobrudot.dev/api/ap/note/post/some-post/1700000000000",
+            reply_uri: replyUri,
+            actor_uri: "https://evil.example/users/mallory",
+            content: "<p>spoofed</p>",
+            published_at: "2026-06-02T08:00:00.000Z",
+            created_at: "2026-06-02T08:00:01.000Z"
+        });
+
+        const response = await request(app)
+            .get('/ap/note/reply/spoofed');
+
+        expect(response.status).toBe(404);
+    });
+
     test('POST /ap/followers/accept should accept a pending follow request', async () => {
         const mockArtist = {
             id: 1,

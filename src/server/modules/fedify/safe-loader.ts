@@ -167,6 +167,7 @@ export function createHostIpResolver(getOwnPublicUrl?: () => string | undefined)
 export async function assertSafeFederationUrl(
 	urlStr: string,
 	getBlockedIps?: () => Promise<Set<string>>,
+	getOwnPublicUrl?: () => string | undefined,
 ): Promise<URL> {
 	let parsed: URL;
 	try {
@@ -207,6 +208,19 @@ export async function assertSafeFederationUrl(
 		host.endsWith(".internal")
 	) {
 		throw new SsrfBlockedError(`Disallowed local hostname: ${host}`);
+	}
+
+	const ownUrl = getOwnPublicUrl?.();
+	if (ownUrl) {
+		try {
+			const ownRaw = new URL(ownUrl).hostname.toLowerCase();
+			const ownHost = ownRaw.startsWith("[") && ownRaw.endsWith("]") ? ownRaw.slice(1, -1) : ownRaw;
+			if (ownHost && host === ownHost) {
+				throw new SsrfBlockedError(`Disallowed local instance hostname: ${host}`);
+			}
+		} catch (err) {
+			if (err instanceof SsrfBlockedError) throw err;
+		}
 	}
 
 	let addrs: dns.LookupAddress[];
@@ -357,7 +371,7 @@ export function createSafeFederationLoaders(
 		sign?: (req: Request) => Promise<Request>,
 	): Promise<RemoteDocument> => {
 		options?.signal?.throwIfAborted();
-		const initial = await assertSafeFederationUrl(url, getBlockedIps);
+		const initial = await assertSafeFederationUrl(url, getBlockedIps, getOwnPublicUrl);
 		if (PRELOADED_CONTEXTS.has(initial.href)) {
 			return preloadedLoader(initial.href, options);
 		}
@@ -372,7 +386,7 @@ export function createSafeFederationLoaders(
 		try {
 			for (let hop = 0; ; hop++) {
 				if (hop > 0) {
-					const hopUrl = await assertSafeFederationUrl(currentUrl, getBlockedIps);
+					const hopUrl = await assertSafeFederationUrl(currentUrl, getBlockedIps, getOwnPublicUrl);
 					currentUrl = hopUrl.href;
 				}
 				if (visited.has(currentUrl)) {

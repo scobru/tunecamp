@@ -1,8 +1,10 @@
 import { describe, test, expect, beforeAll, afterAll, jest } from '@jest/globals';
+import crypto from 'crypto';
 import express from 'express';
 import request from 'supertest';
 import { integrateFederation } from '@fedify/express';
 import { createFedify } from '../fedify.js';
+import { createInboxLocalActorGuard } from '../inbox-guard.js';
 import { createDatabase } from '../../../core/database.js';
 import { getSiteHandle } from '../../../core/site-actor.js';
 
@@ -32,6 +34,9 @@ beforeAll(() => {
     handle = getSiteHandle(db);
 
     app = express();
+    const inboxGuard = createInboxLocalActorGuard(() => db.getSetting('publicUrl') || config.publicUrl);
+    app.post('/inbox', inboxGuard);
+    app.post('/users/:handle/inbox', inboxGuard);
     app.use(integrateFederation(federation, () => undefined));
 });
 
@@ -81,5 +86,42 @@ describe('Fedify-served federation endpoints (route-deletion regression)', () =>
         // Unsigned activity must never be accepted; Fedify answers 401.
         expect(res.status).toBeGreaterThanOrEqual(400);
         expect(res.status).toBeLessThan(500);
+    });
+
+    test('POST /inbox and /users/:handle/inbox signed with a local actor keyId are rejected with 403', async () => {
+        const { privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+        const payload = JSON.stringify({
+            '@context': `https://site.test/users/${handle}`,
+            id: `https://site.test/users/${handle}/activities/forged-1`,
+            type: 'Create',
+            actor: `https://site.test/users/${handle}`,
+            object: {
+                id: 'https://site.test/api/ap/note/reply/poc203a',
+                type: 'Note',
+                attributedTo: `https://site.test/users/${handle}`,
+                inReplyTo: 'https://site.test/api/ap/note/release/demo/1',
+                content: '<p>forged reply</p>',
+            },
+        });
+        const digest = `SHA-256=${crypto.createHash('sha256').update(payload).digest('base64')}`;
+        const date = new Date().toUTCString();
+
+        for (const inboxPath of ['/inbox', `/users/${handle}/inbox`]) {
+            const signingString = `(request-target): post ${inboxPath}\ndate: ${date}\ndigest: ${digest}\ncontent-type: ${AP}`;
+            const sig = crypto.sign('sha256', Buffer.from(signingString), privateKey).toString('base64');
+            const res = await request(app)
+                .post(inboxPath)
+                .set('Date', date)
+                .set('Digest', digest)
+                .set('Content-Type', AP)
+                .set(
+                    'Signature',
+                    `keyId="https://site.test/users/${handle}#main-key",algorithm="rsa-sha256",headers="(request-target) date digest content-type",signature="${sig}"`,
+                )
+                .send(payload);
+
+            expect(res.status).toBe(403);
+        }
+        expect(db.getApReply('https://site.test/api/ap/note/reply/poc203a')).toBeUndefined();
     });
 });

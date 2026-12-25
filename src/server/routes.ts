@@ -41,6 +41,7 @@ import { createRadioRoutes } from "./routes/api/radio.js";
 import { createLifecycleRoutes } from "./routes/api/lifecycle.js";
 import { requireModuleEnabled } from "./middleware/moduleGuard.js";
 import { rateLimit } from "./middleware/rateLimit.js";
+import { createInboxLocalActorGuard } from "./modules/fedify/inbox-guard.js";
 
 import { createEmbedRoutes } from "./routes/embed/embed.routes.js";
 
@@ -78,13 +79,17 @@ export function registerRoutes(
 	});
 
 	// Scope fedify to federation paths only — global use() was blocking ALL requests.
-	// Rate-limit ActivityPub inbox POSTs to blunt unauthenticated keyId fetch abuse.
+	// Rate-limit ActivityPub inbox POSTs to blunt unauthenticated keyId fetch abuse,
+	// and reject any inbound request signed with a local actor's keyId before Fedify runs.
 	const fedifyMiddleware = integrateFederation(federation, () => undefined);
 	const inboxRateLimiter = rateLimit({
 		windowMs: 60 * 1000,
 		max: 60,
 		message: "Too many inbox requests, please try again later.",
 	});
+	const inboxLocalActorGuard = createInboxLocalActorGuard(
+		() => container.database.getSetting("publicUrl") || container.config.publicUrl,
+	);
 	app.use((req, res, next) => {
 		const p = req.path;
 		if (
@@ -101,7 +106,9 @@ export function registerRoutes(
 			p === "/inbox"
 		) {
 			if (req.method === "POST" && (p === "/inbox" || /^\/users\/[^/]+\/inbox$/.test(p))) {
-				return inboxRateLimiter(req, res, () => fedifyMiddleware(req, res, next));
+				return inboxRateLimiter(req, res, () =>
+					inboxLocalActorGuard(req, res, () => fedifyMiddleware(req, res, next)),
+				);
 			}
 			return fedifyMiddleware(req, res, next);
 		}

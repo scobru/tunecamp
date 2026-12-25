@@ -103,6 +103,16 @@ describe("ActivityPub federation SSRF protection (safe-loader)", () => {
 			await expect(assertSafeFederationUrl("https://bench.example/key", getBlockedIps)).rejects.toThrow(SsrfBlockedError);
 			await expect(assertSafeFederationUrl("https://meta.example/key", getBlockedIps)).rejects.toThrow(SsrfBlockedError);
 		});
+
+		test("blocks the instance's own publicUrl hostname even if DNS resolves to an unrelated proxy/CDN IP", async () => {
+			await expect(
+				assertSafeFederationUrl(
+					"https://remote.example/users/sudo-records#main-key",
+					async () => new Set<string>(),
+					() => "https://remote.example",
+				),
+			).rejects.toThrow(SsrfBlockedError);
+		});
 	});
 
 	describe("createSafeFederationLoaders", () => {

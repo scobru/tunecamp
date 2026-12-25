@@ -4,6 +4,7 @@ import type { ActivityPubService } from "../../modules/activitypub/activitypub.s
 import { type AuthenticatedRequest } from "../../middleware/auth.js";
 import { getSiteHandle, SITE_ACTOR_ID } from "../../core/site-actor.js";
 import { fetchSafe, readCapped } from "../../common/network.js";
+import { isLocalOrigin } from "../../modules/fedify/inbox-guard.js";
 
 import type { ServiceContainer } from "../../core/container.js";
 
@@ -139,10 +140,11 @@ export function createActivityPubRoutes(container: ServiceContainer): Router {
 
     // Resolve individual Object (outbound Reply Note) so remote servers can dereference it
     router.get("/note/reply/:id", (req, res) => {
-        const replyUri = `${apService.getBaseUrl()}/api/ap/note/reply/${req.params.id}`;
+        const baseUrl = apService.getBaseUrl();
+        const replyUri = `${baseUrl}/api/ap/note/reply/${req.params.id}`;
         const reply = db.getApReply(replyUri);
 
-        if (!reply) return res.status(404).send("Not found");
+        if (!reply || !isLocalOrigin(reply.actor_uri, baseUrl)) return res.status(404).send("Not found");
 
         res.setHeader("Content-Type", "application/activity+json");
         res.json({
