@@ -9,6 +9,7 @@ import {
     isTrackDtoDownloadable,
     type DownloadAccessLookups,
 } from "../../common/download-access.js";
+import { DRIVE_SERVICE } from "../storage/drive-constants.js";
 
 /**
  * Discovery Engine — Deep module for read-side catalog exploration.
@@ -125,6 +126,7 @@ export class DiscoveryService {
         const allReleases = this.database.getReleases(profile);
 
         const recentAlbums = allAlbums
+            .filter(a => !(a.slug?.startsWith("gdrive-") && !a.cover_path))
             .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""))
             .slice(0, 20).map(a => {
             const mapped = mapAlbumDTO(a, this.database, username);
@@ -172,7 +174,7 @@ export class DiscoveryService {
     }
 
     // --- User-Scoped Retrieval ---
-    async getTracksForUser(user: { userId?: number, artistId?: number | null, role?: string, isActive?: boolean, username?: string }, options: { mineOnly?: boolean } = {}): Promise<TrackDTO[]> {
+    async getTracksForUser(user: { userId?: number, artistId?: number | null, role?: string, isActive?: boolean, username?: string }, options: { mineOnly?: boolean; scope?: "all" | "public" | "private" } = {}): Promise<TrackDTO[]> {
         const context = VisibilityGuardian.deriveContext({
             userId: user.userId,
             artistId: user.artistId || undefined,
@@ -211,7 +213,21 @@ export class DiscoveryService {
         }
 
         // Exclude non-audio files (images, PDFs, etc.) from the tracks listing
-        const audioTracks = tracks.filter(t => !t.mime_type || t.mime_type.startsWith('audio/'));
+        let audioTracks = tracks.filter(t => !t.mime_type || t.mime_type.startsWith('audio/'));
+        if (options.scope === "public") {
+            audioTracks = audioTracks.filter(t => {
+                const vis = (t as any).album_visibility;
+                return t.album_status === "released" && (vis === "public" || vis === "unlisted");
+            });
+        } else if (options.scope === "private") {
+            audioTracks = audioTracks.filter(t => {
+                const vis = (t as any).album_visibility;
+                const isLocalOrDrive = Boolean(t.file_path || t.lossless_path || t.service === DRIVE_SERVICE);
+                const isPrivateLibrary = !t.album_id || (!t.album_is_release && vis !== "public" && vis !== "unlisted");
+                return isLocalOrDrive && isPrivateLibrary;
+            });
+        }
+
         return audioTracks.map(t => {
             const dto = mapTrackDTO(t, this.database, username);
             // Whether THIS viewer may take the file, not just play it. Clients that

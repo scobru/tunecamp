@@ -47,9 +47,13 @@ export interface Artist {
 	created_at?: string;
 	// Computed fields
 	isLibraryArtist?: boolean;
+	isInstanceArtist?: boolean;
+	isReleasing?: boolean;
+	hasPublicContent?: boolean;
+	hasCover?: boolean;
 	hasLinkedUser?: boolean;
-	coverImage?: string;
-	bannerImage?: string;
+	coverImage?: string | null;
+	bannerImage?: string | null;
 	starred?: boolean;
 	rating?: number;
 }
@@ -159,6 +163,7 @@ export interface Track {
 	effective_owner_id?: number;
 	album_status?: string;
 	album_is_release?: number | null;
+	album_cover_path?: string | null;
 }
 
 export interface ReleaseTrack {
@@ -479,6 +484,7 @@ export interface LibraryManager {
 	): void;
 	isArtistLinkedToUser(id: number): boolean;
 	isArtistLinkedToUserBySlug(slug: string): boolean;
+	getArtistIdsWithCover(): Set<number>;
 
 	// Releases
 	getReleases(profile?: VisibilityProfile | ViewerContext | boolean): Release[];

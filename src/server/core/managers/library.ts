@@ -51,6 +51,7 @@ export function createLibraryManager(
         updateArtistsVisibilityBatch: (ids: number[], v: any) => { db.transaction(() => ids.forEach(id => artistRepository.update(id, undefined, undefined, undefined, undefined, undefined, undefined, v)))(); },
         isArtistLinkedToUser: (id: number) => artistRepository.isLinkedToUser(id),
         isArtistLinkedToUserBySlug: (s: string) => artistRepository.isLinkedToUserBySlug(s),
+        getArtistIdsWithCover: () => artistRepository.getArtistIdsWithCover(),
 
         // Releases
         getReleases: (pOrAllAccess?: VisibilityProfile | ViewerContext | boolean) => albumRepository.getReleases(pOrAllAccess === true ? VisibilityProfile.ALL_ACCESS : (pOrAllAccess as VisibilityProfile | ViewerContext | undefined)),

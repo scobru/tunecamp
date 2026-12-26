@@ -510,7 +510,15 @@ export const PlayerBar = () => {
 		return () => window.removeEventListener("player:seek", onSeek);
 	}, [handleSeek]);
 
-	let coverUrl = currentTrack
+	const isCoverlessDriveTrack =
+		currentTrack != null &&
+		(currentTrack as any).service === "google-drive" &&
+		!currentTrack.file_path &&
+		!currentTrack.path &&
+		!currentTrack.coverImage &&
+		!currentTrack.coverUrl;
+
+	let coverUrl = currentTrack && !isCoverlessDriveTrack
 		? currentTrack.coverImage ||
 			currentTrack.coverUrl ||
 			(currentTrack.albumId

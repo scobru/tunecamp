@@ -128,7 +128,8 @@ export class ActivityPubService {
     }
 
     public async generateKeysForAllArtists(): Promise<void> {
-        const artists = this.db.getArtists(VisibilityProfile.ALL_ACCESS);
+        const artists = this.db.getArtists(VisibilityProfile.ALL_ACCESS)
+            .filter(a => !a.isLibraryArtist || a.visibility === "public" || a.visibility === "unlisted");
 
         // Generate keys for all artists concurrently with a limit to avoid CPU spikes
         const limit = pLimit(10);

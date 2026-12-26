@@ -36,21 +36,29 @@ export const ReleaseCard = ({ item, viewMode = 'grid', type = 'release' }: Relea
                 viewMode === 'list' && "w-12 h-12 rounded-lg shadow-level-1",
                 viewMode === 'minimal' && "w-0 h-0 opacity-0 absolute pointer-events-none"
             )}>
-                <img
-                    src={coverUrl}
-                    alt={item.title}
-                    className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-medium-4 [transition-timing-function:var(--ease-spring)]"
-                    onError={(e) => {
-                        const target = e.target as HTMLImageElement;
-                        target.style.display = 'none';
-                        if (target.nextElementSibling) {
-                            (target.nextElementSibling as HTMLElement).style.display = 'flex';
-                        }
-                    }}
-                />
-                <div className="hidden absolute inset-0 bg-neutral items-center justify-center opacity-30">
-                    <Disc size={viewMode === 'grid' ? 48 : 20}/>
-                </div>
+                {!isRelease && !item.coverImage ? (
+                    <div className="absolute inset-0 bg-neutral flex items-center justify-center opacity-30">
+                        <Disc size={viewMode === 'grid' ? 48 : 20}/>
+                    </div>
+                ) : (
+                    <>
+                        <img
+                            src={coverUrl}
+                            alt={item.title}
+                            className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-medium-4 [transition-timing-function:var(--ease-spring)]"
+                            onError={(e) => {
+                                const target = e.target as HTMLImageElement;
+                                target.style.display = 'none';
+                                if (target.nextElementSibling) {
+                                    (target.nextElementSibling as HTMLElement).style.display = 'flex';
+                                }
+                            }}
+                        />
+                        <div className="hidden absolute inset-0 bg-neutral items-center justify-center opacity-30">
+                            <Disc size={viewMode === 'grid' ? 48 : 20}/>
+                        </div>
+                    </>
+                )}
                 {viewMode === 'grid' && item.download === 'free' && (
                     <div className="absolute top-2 right-2 z-10">
                         <div className="badge badge-accent shadow-level-1 border-none font-bold text-xs py-3 px-2 flex gap-1 items-center animate-pulse">

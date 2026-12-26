@@ -5,11 +5,13 @@
  */
 export const queryKeys = {
     artists: ["artists"] as const,
+    artistsByScope: (scope: "all" | "instance" | "library" = "all") => ["artists", scope] as const,
     albums: ["albums"] as const,
     releases: ["releases"] as const,
     catalog: ["catalog"] as const,
     playlists: ["playlists"] as const,
     playlist: (id = "") => ["playlist", id] as const,
-    tracks: (mine = false) => ["tracks", { mine }] as const,
+    tracks: (mine = false, scope: "all" | "public" | "private" = "all") =>
+        scope === "all" ? (["tracks", { mine }] as const) : (["tracks", { mine, scope }] as const),
 };
 

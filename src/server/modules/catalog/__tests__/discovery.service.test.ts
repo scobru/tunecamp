@@ -435,3 +435,44 @@ describe('DiscoveryService.getAlbumForUser', () => {
         expect(result.tracks).toHaveLength(1);
     });
 });
+
+describe('DiscoveryService scope filtering and Home Drive cleanup', () => {
+    let service: any;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        service = new DiscoveryService(mockDb, {} as any, {} as any);
+    });
+
+    test('getOverview omits cover-less gdrive- albums from recentAlbums while keeping local albums', async () => {
+        (mockDb.getStats as jest.Mock).mockResolvedValue({ tracks: 2, totalTracks: 2, albums: 3, genres: [], genresCount: 0 });
+        (mockDb.getReleases as jest.Mock).mockReturnValue([]);
+        (mockDb.getTracksByAlbum as jest.Mock).mockReturnValue([]);
+        (mockDb.getAlbums as jest.Mock).mockReturnValue([
+            { id: 1, title: 'Local Tape', slug: 'local-tape', cover_path: null, created_at: '2026-01-01' },
+            { id: 2, title: 'Drive Tag Album', slug: 'gdrive-tag-1-abc', cover_path: null, created_at: '2026-01-02' },
+            { id: 3, title: 'Drive With Cover', slug: 'gdrive-tag-1-def', cover_path: 'cover.jpg', created_at: '2026-01-03' },
+        ]);
+
+        const overview = await service.getOverview(true);
+        const ids = overview.recentAlbums.map((a: any) => a.id);
+        expect(ids).toEqual([3, 1]);
+    });
+
+    test('getTracksForUser supports scope=public and scope=private', async () => {
+        const all = [
+            { id: 1, title: 'Public Release', album_id: 10, album_status: 'released', album_visibility: 'public', album_is_release: 1, file_path: 'pub.mp3', mime_type: 'audio/mpeg' },
+            { id: 2, title: 'Draft Release', album_id: 11, album_status: 'draft', album_visibility: 'private', album_is_release: 1, file_path: 'draft.mp3', mime_type: 'audio/mpeg' },
+            { id: 3, title: 'Local Private', album_id: 12, album_status: 'draft', album_visibility: 'private', album_is_release: 0, file_path: 'priv.mp3', mime_type: 'audio/mpeg' },
+            { id: 4, title: 'Drive Standalone', album_id: null, service: 'google-drive', file_path: null, mime_type: 'audio/mpeg' },
+            { id: 5, title: 'External Link', album_id: null, service: 'link', file_path: null, mime_type: 'audio/mpeg' },
+        ];
+        (mockDb.getTracks as jest.Mock).mockReturnValue(all);
+
+        const pub = await service.getTracksForUser({ role: UserRole.ROOT_ADMIN }, { scope: 'public' });
+        expect(pub.map((t: any) => t.id)).toEqual([1]);
+
+        const priv = await service.getTracksForUser({ role: UserRole.ROOT_ADMIN }, { scope: 'private' });
+        expect(priv.map((t: any) => t.id)).toEqual([3, 4]);
+    });
+});

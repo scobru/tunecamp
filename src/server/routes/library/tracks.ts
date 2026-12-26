@@ -72,12 +72,15 @@ export function createTracksRoutes(container: ServiceContainer): Router {
 
     /**
      * GET /api/tracks
-     * List all tracks
+     * List tracks visible to the caller. Supports ?mine=true and ?scope=public|private|all (default: all).
      */
     router.get("/", wrapAsync(async (req: AuthenticatedRequest, res: any) => {
         const showMine = req.query.mine === 'true';
-        // Visibility depends on the full caller context; mineOnly forks the list.
-        const scopeKey = `tracks:r${req.role ?? "-"}:u${req.userId ?? "-"}:a${req.artistId ?? "-"}:act${req.isActive ? 1 : 0}:n${req.username ?? "anon"}:mine${showMine ? 1 : 0}`;
+        const rawScope = String(req.query.scope || 'all').toLowerCase();
+        const scope: 'all' | 'public' | 'private' =
+            rawScope === 'public' || rawScope === 'private' ? rawScope : 'all';
+        // Visibility depends on the full caller context; mineOnly and scope fork the list.
+        const scopeKey = `tracks:r${req.role ?? "-"}:u${req.userId ?? "-"}:a${req.artistId ?? "-"}:act${req.isActive ? 1 : 0}:n${req.username ?? "anon"}:mine${showMine ? 1 : 0}:s${scope}`;
         await serveCachedList(req, res, scopeKey, () => discoveryService.getTracksForUser(
             {
                 userId: req.userId,
@@ -86,7 +89,7 @@ export function createTracksRoutes(container: ServiceContainer): Router {
                 isActive: req.isActive,
                 username: req.username
             },
-            { mineOnly: showMine }
+            scope !== 'all' ? { mineOnly: showMine, scope } : { mineOnly: showMine }
         ));
     }));
 

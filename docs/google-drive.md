@@ -53,6 +53,12 @@ or stop sharing the folders.
   from the server to you.
 - **Not available for Drive tracks**: cover art, waveforms, downloads, tag
   editing on the file, and the radio, which needs local files.
+- **Browsing in TuneCamp**: Drive tracks, library-only artists, private Drive
+  albums, and auto-synced folder playlists are kept out of **Explore → Artists**
+  and **Explore → Releases → Tracks**, and live in **Studio → Archive** in a
+  minimal, cover-less interface (filterable by **All / Local Server / Google
+  Drive**). **Home → Library Additions** also skips cover-less Drive albums, and
+  library-only artist pages show a compact header without `RSS Feed`.
 - **Tracks you delete in TuneCamp stay out**, even though the files are still on
   Drive. To bring them back, remove the folder and link it again (with a single
   folder: **Disconnect**, then connect; you need the JSON key again).
