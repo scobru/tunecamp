@@ -47,7 +47,7 @@ The website player's cross-device library. Wildcard CORS for requests without co
 |--------|------|-------------|
 | `GET` | `/api/albums` | List all local albums. Returns `status` (`draft` \| `published`) and `is_release` (boolean) to distinguish library content from official releases |
 | `GET` | `/api/albums/:id` | Album details including the track list |
-| `GET` | `/api/artists` | List visible artists. Supports `?scope=instance\|library\|all` (default `all`). Returns `isInstanceArtist`, `isLibraryArtist`, `hasCover`, and `coverImage: null` when no real artwork exists |
+| `GET` | `/api/artists` | List visible artists. Supports `?scope=instance\|library\|all` (default `all`). `?scope=instance` includes only artists with at least one published public release, album, or track (excluding the virtual site actor `-1` and unpublished accounts until they publish). Returns `isInstanceArtist`, `isLibraryArtist`, `hasCover`, and `coverImage: null` when no real artwork exists |
 | `POST` | `/api/tracks` | Create a track from metadata (a link, or a row awaiting its file). The audio is **not** fetched: the track is created with no `file_path` until a file is uploaded for it. There is no `localize` option here — this server does not download audio from streaming platforms |
 | `GET` | `/api/tracks` | List tracks visible to the caller. Supports `?mine=true` and `?scope=public\|private\|all` (default `all`). Each row carries `downloadable`: whether THIS viewer may take the file, not just stream it (clients offering a download button read it instead of guessing) |
 | `GET` | `/api/tracks/:id` | Track metadata |

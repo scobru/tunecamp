@@ -2,6 +2,7 @@ import { Router, json } from "express";
 import type { LifecycleService } from "../../modules/catalog/lifecycle.service.js";
 
 import { wrapAsync } from "../../middleware/error-handling.js";
+import { invalidateListCacheOnMutation } from "../../common/list-cache.js";
 
 import type { ServiceContainer } from "../../core/container.js";
 
@@ -10,6 +11,7 @@ export function createLifecycleRoutes(container: ServiceContainer): Router {
     const identity = (container as any).identity;
     const router = Router();
     router.use(json());
+    router.use(invalidateListCacheOnMutation);
     router.post("/promote/:id", wrapAsync(async (req: any, res: any) => {
         const albumId = parseInt(req.params.id);
         const autoPublish = identity?.getSetting("listenerSelfPublish") === "true";

@@ -265,4 +265,34 @@ it("opens lyrics panel when lyrics option is clicked", () => {
 		);
 		expect(screen.getByText("Select a track to play")).toBeInTheDocument();
 	});
+
+	it("defers setting audio src when mounted paused and sets it once playback starts", () => {
+		const playSpy = vi
+			.spyOn(HTMLMediaElement.prototype, "play")
+			.mockResolvedValue(undefined);
+		try {
+			mockUsePlayerStore.mockReturnValue(createMockStore({ isPlaying: false }));
+			const { container, rerender } = render(
+				<MemoryRouter>
+					<PlayerBar />
+				</MemoryRouter>,
+			);
+
+			const audio = container.querySelector("audio");
+			expect(audio).not.toBeNull();
+			expect(audio?.getAttribute("src")).toBeNull();
+
+			mockUsePlayerStore.mockReturnValue(createMockStore({ isPlaying: true }));
+			rerender(
+				<MemoryRouter>
+					<PlayerBar />
+				</MemoryRouter>,
+			);
+
+			expect(audio?.getAttribute("src")).toBe("/stream//stream/test");
+			expect(playSpy).toHaveBeenCalled();
+		} finally {
+			playSpy.mockRestore();
+		}
+	});
 });

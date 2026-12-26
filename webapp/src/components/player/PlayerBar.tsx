@@ -223,6 +223,8 @@ export const PlayerBar = () => {
 		if (!audioRef.current || !currentTrack) return;
 		const audio = audioRef.current;
 
+		if (!isPlaying && !audio.getAttribute("src")) return;
+
 		// 1. Determine Source URL
 		const isLosslessFormat =
 			currentTrack.format &&

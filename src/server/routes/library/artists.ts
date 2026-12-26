@@ -12,6 +12,7 @@ import type { DiscoveryService } from "../../modules/catalog/discovery.service.j
 import { BadRequestError, NotFoundError } from "../../common/errors.js";
 import { serveCachedList, invalidateListCacheOnMutation } from "../../common/list-cache.js";
 import { DRIVE_SERVICE } from "../../modules/storage/drive-constants.js";
+import { SITE_ACTOR_ID } from "../../core/site-actor.js";
 import type { ServiceContainer } from "../../core/container.js";
 
 /**
@@ -86,8 +87,8 @@ export function createArtistsRoutes(container: ServiceContainer): Router {
                 const mapped = allArtists
                     .filter(artist => {
                         if (isAdmin) return true;
+                        if (artist.id === SITE_ACTOR_ID) return false;
                         if (req.artistId && artist.id === req.artistId) return true;
-                        if (artist.visibility === 'public' || artist.visibility === 'unlisted') return true;
                         if (formalReleaseArtistIds.has(artist.id)) return true;
                         if (publicAlbumArtistIds.has(artist.id)) return true;
                         if (publicTrackArtistIds.has(artist.id)) return true;
@@ -124,8 +125,8 @@ export function createArtistsRoutes(container: ServiceContainer): Router {
                         };
                     });
 
-                if (scope === "instance") return mapped.filter(a => a.isInstanceArtist);
-                if (scope === "library") return mapped.filter(a => !a.isInstanceArtist);
+                if (scope === "instance") return mapped.filter(a => a.id !== SITE_ACTOR_ID && a.hasPublicContent);
+                if (scope === "library") return mapped.filter(a => a.id !== SITE_ACTOR_ID && !a.isInstanceArtist);
                 return mapped;
             });
         } catch (error) {

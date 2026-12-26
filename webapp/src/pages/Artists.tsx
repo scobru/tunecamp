@@ -95,7 +95,7 @@ const Artists = () => {
         <div className="space-y-6 animate-fade-in">
              <PageHeader 
                 title="Artists" 
-                subtitle={`${filteredArtists.length} instance ${filteredArtists.length === 1 ? 'artist' : 'artists'}`}
+                subtitle={`${filteredArtists.length} ${filteredArtists.length === 1 ? 'artist' : 'artists'}`}
                 icon={User}
                 iconColor="text-primary"
              >

@@ -149,6 +149,95 @@ describe('Artists Routes', () => {
             expect(a4.hasCover).toBe(false);
             expect(a4.coverImage).toBeNull();
         });
+
+        test('hides virtual site actor (-1) and unpublished linked artists from scope=instance, non-admin list, and scope=library', async () => {
+            mockDatabase.getArtists.mockReturnValue([
+                { id: -1, name: 'Sudo Records', slug: 'sudo-records', visibility: 'public', isLibraryArtist: false },
+                { id: 1, name: 'Artist with Release', slug: 'artist-1', visibility: 'public', isLibraryArtist: false },
+                { id: 4, name: 'Private Library Artist', slug: 'artist-4', visibility: 'private', isLibraryArtist: true },
+                { id: 5, name: 'Unpublished Linked User', slug: 'unpublished-user', visibility: 'public', isLibraryArtist: false },
+            ]);
+
+            const adminInstance = await request(app)
+                .get('/api/artists?scope=instance')
+                .set('x-username', 'unpub-admin-instance')
+                .set('x-is-admin', 'true');
+            expect(adminInstance.status).toBe(200);
+            expect(adminInstance.body.map((a: any) => a.id)).toEqual([1]);
+
+            const userInstance = await request(app)
+                .get('/api/artists?scope=instance')
+                .set('x-username', 'unpub-user-instance')
+                .set('x-is-admin', 'false');
+            expect(userInstance.status).toBe(200);
+            expect(userInstance.body.map((a: any) => a.id)).toEqual([1]);
+
+            const userAll = await request(app)
+                .get('/api/artists')
+                .set('x-username', 'unpub-user-all')
+                .set('x-is-admin', 'false');
+            expect(userAll.status).toBe(200);
+            expect(userAll.body.map((a: any) => a.id)).toEqual([1]);
+
+            const adminLibrary = await request(app)
+                .get('/api/artists?scope=library')
+                .set('x-username', 'unpub-admin-library')
+                .set('x-is-admin', 'true');
+            expect(adminLibrary.status).toBe(200);
+            expect(adminLibrary.body.map((a: any) => a.id)).toEqual([4]);
+        });
+
+        test('keeps site actor and unpublished linked artists visible in scope=all for admins and self', async () => {
+            mockDatabase.getArtists.mockReturnValue([
+                { id: -1, name: 'Sudo Records', slug: 'sudo-records', visibility: 'public', isLibraryArtist: false },
+                { id: 1, name: 'Artist with Release', slug: 'artist-1', visibility: 'public', isLibraryArtist: false },
+                { id: 5, name: 'Unpublished Linked User', slug: 'unpublished-user', visibility: 'public', isLibraryArtist: false },
+            ]);
+
+            const adminAll = await request(app)
+                .get('/api/artists')
+                .set('x-username', 'unpub-admin-all')
+                .set('x-is-admin', 'true');
+            expect(adminAll.status).toBe(200);
+            expect(adminAll.body.map((a: any) => a.id)).toEqual([-1, 1, 5]);
+
+            const selfAll = await request(app)
+                .get('/api/artists')
+                .set('x-username', 'unpub-self-all')
+                .set('x-is-admin', 'false')
+                .set('x-artist-id', '5');
+            expect(selfAll.status).toBe(200);
+            expect(selfAll.body.map((a: any) => a.id)).toEqual([1, 5]);
+        });
+
+        test('shows previously unpublished artist in scope=instance and non-admin list once they publish content', async () => {
+            mockDatabase.getArtists.mockReturnValue([
+                { id: 1, name: 'Artist with Release', slug: 'artist-1', visibility: 'public', isLibraryArtist: false },
+                { id: 5, name: 'Newly Published Artist', slug: 'new-pub', visibility: 'public', isLibraryArtist: false },
+            ]);
+            mockDatabase.getReleases.mockImplementation((publicOnly: any) => {
+                return publicOnly
+                    ? [
+                        { id: 101, artist_id: 1, title: 'Release 1' },
+                        { id: 102, artist_id: 5, title: 'Debut Release' },
+                    ]
+                    : [];
+            });
+
+            const instanceRes = await request(app)
+                .get('/api/artists?scope=instance')
+                .set('x-username', 'newly-pub-instance')
+                .set('x-is-admin', 'false');
+            expect(instanceRes.status).toBe(200);
+            expect(instanceRes.body.map((a: any) => a.id)).toEqual([1, 5]);
+
+            const publicRes = await request(app)
+                .get('/api/artists')
+                .set('x-username', 'newly-pub-all')
+                .set('x-is-admin', 'false');
+            expect(publicRes.status).toBe(200);
+            expect(publicRes.body.map((a: any) => a.id)).toEqual([1, 5]);
+        });
     });
 
     describe('POST /api/artists', () => {
