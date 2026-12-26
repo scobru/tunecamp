@@ -244,6 +244,22 @@ describe('ActivityPubService', () => {
     }, 15000);
   });
 
+  describe('generateKeysForAllArtists', () => {
+    it('skips private library-only artists and generates keys for instance or public artists', async () => {
+      mockDb.getArtists = jest.fn().mockReturnValue([
+        { id: 1, slug: 'inst', isLibraryArtist: false, visibility: 'private' },
+        { id: 2, slug: 'pub-lib', isLibraryArtist: true, visibility: 'public' },
+        { id: 3, slug: 'priv-drive', isLibraryArtist: true, visibility: 'private' },
+      ] as any);
+      const ensureSpy = jest.spyOn(service, 'ensureArtistKeys').mockResolvedValue(undefined);
+      jest.spyOn(service as any, 'generateKeyPair').mockResolvedValue({ publicKey: 'site-pub', privateKey: 'site-priv' });
+
+      await service.generateKeysForAllArtists();
+
+      expect(ensureSpy.mock.calls.map(c => c[0]).sort()).toEqual([1, 2]);
+    });
+  });
+
   describe('rotateActorKeys', () => {
     it('replaces artist and site keys, keeping the site settings and row in step', async () => {
       mockDb.getArtists = jest.fn().mockReturnValue([

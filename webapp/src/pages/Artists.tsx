@@ -15,12 +15,13 @@ import clsx from 'clsx';
 const Artists = () => {
     const { cacheBuster } = useConfigStore();
     const queryClient = useQueryClient();
+    const instanceArtistsKey = queryKeys.artistsByScope('instance');
     const { data: artists = [], isLoading: loading } = useQuery({
-        queryKey: queryKeys.artists,
-        queryFn: () => API.getArtists(),
+        queryKey: instanceArtistsKey,
+        queryFn: () => API.getArtists({ scope: 'instance' }),
     });
     const [currentUser, setCurrentUser] = useState<AppUser | null>(null);
-    const [viewMode, setViewMode] = useState<'grid' | 'list' | 'minimal'>('minimal');
+    const [viewMode, setViewMode] = useState<'grid' | 'list' | 'minimal'>('grid');
     const [searchQuery, setSearchQuery] = useState('');
 
     useEffect(() => {
@@ -28,6 +29,12 @@ const Artists = () => {
             .then(setCurrentUser)
             .catch(console.error);
     }, []);
+
+    const isPrivileged = Boolean(
+        currentUser?.isAdmin ||
+        currentUser?.isRootAdmin ||
+        (currentUser as any)?.role === 'super_user'
+    );
 
     const handleImageError = (e: SyntheticEvent<HTMLImageElement>) => {
         const target = e.target as HTMLImageElement;
@@ -50,7 +57,8 @@ const Artists = () => {
         
         try {
             await API.deleteArtist(artist.id.toString());
-            queryClient.setQueryData<Artist[]>(queryKeys.artists, prev => (prev ?? []).filter(a => a.id !== artist.id));
+            queryClient.setQueryData<Artist[]>(instanceArtistsKey, prev => (prev ?? []).filter(a => a.id !== artist.id));
+            queryClient.invalidateQueries({ queryKey: queryKeys.artists });
         } catch (error: any) {
             notify.error(error, 'Failed to delete artist. They might still have releases, albums, or tracks attached.');
         }
@@ -67,9 +75,10 @@ const Artists = () => {
             } else {
                 await API.unstarArtist(artist.id);
             }
-            queryClient.setQueryData<Artist[]>(queryKeys.artists, prev => (prev ?? []).map(a =>
+            queryClient.setQueryData<Artist[]>(instanceArtistsKey, prev => (prev ?? []).map(a =>
                 a.id === artist.id ? { ...a, starred: newStatus } : a
             ));
+            queryClient.invalidateQueries({ queryKey: queryKeys.artists });
         } catch (error) {
             console.error('Failed to toggle star:', error);
         }
@@ -86,7 +95,7 @@ const Artists = () => {
         <div className="space-y-6 animate-fade-in">
              <PageHeader 
                 title="Artists" 
-                subtitle={`${filteredArtists.length} artists in catalog`}
+                subtitle={`${filteredArtists.length} instance ${filteredArtists.length === 1 ? 'artist' : 'artists'}`}
                 icon={User}
                 iconColor="text-primary"
              >
@@ -101,6 +110,14 @@ const Artists = () => {
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
                     </div>
+                    {isPrivileged && (
+                        <Link
+                            to="/archive?tab=artists"
+                            className="btn btn-sm btn-ghost border border-base-content/10 w-full sm:w-auto h-10 whitespace-nowrap"
+                        >
+                            Private Archive →
+                        </Link>
+                    )}
                     {currentUser?.isRootAdmin && (
                         <button 
                             className="btn btn-sm btn-primary w-full sm:w-auto h-10"

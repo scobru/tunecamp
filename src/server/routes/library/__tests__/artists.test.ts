@@ -110,6 +110,45 @@ describe('Artists Routes', () => {
             expect(ids).toContain(3);
             expect(ids).toContain(4);
         });
+
+        test('scope=instance excludes private library-only artists even for admins', async () => {
+            const response = await request(app)
+                .get('/api/artists?scope=instance')
+                .set('x-is-admin', 'true');
+
+            expect(response.status).toBe(200);
+            const ids = response.body.map((a: any) => a.id);
+            expect(ids).toEqual([1, 2, 3]);
+            expect(response.body.every((a: any) => a.isInstanceArtist === true && a.isLibraryArtist === false)).toBe(true);
+        });
+
+        test('scope=library returns only library-only artists for admins', async () => {
+            const response = await request(app)
+                .get('/api/artists?scope=library')
+                .set('x-is-admin', 'true');
+
+            expect(response.status).toBe(200);
+            expect(response.body).toHaveLength(1);
+            expect(response.body[0].id).toBe(4);
+            expect(response.body[0].isLibraryArtist).toBe(true);
+            expect(response.body[0].isInstanceArtist).toBe(false);
+        });
+
+        test('returns coverImage: null and hasCover: false when artist has no real artwork', async () => {
+            mockDatabase.getArtistIdsWithCover = jest.fn().mockReturnValue(new Set([1]));
+            const response = await request(app)
+                .get('/api/artists')
+                .set('x-username', 'cover-check')
+                .set('x-is-admin', 'true');
+
+            expect(response.status).toBe(200);
+            const a1 = response.body.find((a: any) => a.id === 1);
+            const a4 = response.body.find((a: any) => a.id === 4);
+            expect(a1.hasCover).toBe(true);
+            expect(a1.coverImage).toBe('/api/artists/1/cover');
+            expect(a4.hasCover).toBe(false);
+            expect(a4.coverImage).toBeNull();
+        });
     });
 
     describe('POST /api/artists', () => {
@@ -162,6 +201,20 @@ describe('Artists Routes', () => {
                 (await request(app).get('/api/artists/1').set('x-is-admin', isAdmin)).body.tracks.map((t: any) => t.title);
             expect(await titles('false')).toEqual(['Link']);
             expect(await titles('true')).toEqual(['Drive', 'Link']);
+        });
+
+        test('returns hasCover: false, isLibraryArtist: true, and normalized tracks for cover-less library artists', async () => {
+            mockDatabase.getArtist.mockReturnValue({ id: 9, name: 'Anth Matt', slug: 'anth-matt', visibility: 'private', isLibraryArtist: true });
+            mockDatabase.getTracksByArtist.mockReturnValue([
+                { id: 77, artist_id: 9, album_id: null, title: 'Ada - Eve', service: 'google-drive', file_path: null, format: 'mp3' }
+            ]);
+            const response = await request(app).get('/api/artists/9').set('x-is-admin', 'true');
+            expect(response.status).toBe(200);
+            expect(response.body.hasCover).toBe(false);
+            expect(response.body.coverImage).toBeNull();
+            expect(response.body.isLibraryArtist).toBe(true);
+            expect(response.body.isInstanceArtist).toBe(false);
+            expect(response.body.tracks[0]).toMatchObject({ artistId: 9, artistName: 'Anth Matt', service: 'google-drive', format: 'mp3' });
         });
 
         test('returns artist with private album if user has starred a track in it', async () => {
@@ -364,5 +417,29 @@ describe('Artist secrets', () => {
         }
         expect(db.getArtist(artistId)).toHaveProperty('private_key', 'SECRET-KEY');
         expect(db.getArtist(artistId)).toHaveProperty('stripe_account_id', 'acct_secret');
+    });
+
+    test('getArtistIdsWithCover detects artist photo, album cover, and track artwork only', () => {
+        const bareId = db.createArtist('Bare Artist');
+        const albumArtId = db.createArtist('Album Art Artist');
+        const trackArtId = db.createArtist('Track Art Artist');
+        const photoId = db.createArtist('Photo Artist', undefined, 'photo.jpg');
+
+        db.createAlbum({
+            title: 'With Cover', slug: 'with-cover', artist_id: albumArtId, cover_path: 'cover.jpg',
+            visibility: 'private', is_release: false, status: 'draft',
+        } as any);
+        db.createTrack({ title: 'Art Track', artist_id: trackArtId, external_artwork: 'https://example.com/a.jpg' } as any);
+        db.createTrack({ title: 'Bare Track', artist_id: bareId, file_path: null, service: 'google-drive' } as any);
+
+        const withCover = db.getArtistIdsWithCover();
+        expect(withCover.has(bareId)).toBe(false);
+        expect(withCover.has(albumArtId)).toBe(true);
+        expect(withCover.has(trackArtId)).toBe(true);
+        expect(withCover.has(photoId)).toBe(true);
+
+        const trackRows = db.getTracks(undefined, 'ALL_ACCESS' as any);
+        const bareRow = trackRows.find(t => t.title === 'Bare Track');
+        expect(bareRow).toHaveProperty('album_cover_path', null);
     });
 });

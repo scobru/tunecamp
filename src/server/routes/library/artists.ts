@@ -34,18 +34,21 @@ export function createArtistsRoutes(container: ServiceContainer): Router {
 
     /**
      * GET /api/artists
-     * List all artists (for admin) or only those with public releases (for non-admin)
+     * List artists visible to the caller. Supports ?scope=instance|library|all (default: all).
      */
     router.get("/", async (req: AuthenticatedRequest, res) => {
         try {
             const isAdmin = req.isAdmin || req.isSuperUser;
             const username = req.username;
+            const rawScope = String(req.query.scope || "all").toLowerCase();
+            const scope: "instance" | "library" | "all" =
+                rawScope === "instance" || rawScope === "library" ? rawScope : "all";
 
             // The response varies by access scope: admins see every artist;
             // everyone else sees public + their own + their starred, and the
             // payload also carries per-user starred/rating flags. The cache key
             // must encode all of that so users never see each other's view.
-            const scopeKey = `artists:${isAdmin ? "admin" : "user"}:a${req.artistId ?? "-"}:u${username ?? "anon"}`;
+            const scopeKey = `artists:${isAdmin ? "admin" : "user"}:s${scope}:a${req.artistId ?? "-"}:u${username ?? "anon"}`;
 
             await serveCachedList(req, res, scopeKey, () => {
                 // Fetch all artists so that we can check if they have public content
@@ -74,24 +77,56 @@ export function createArtistsRoutes(container: ServiceContainer): Router {
                 const starredItems = username ? social.getStarredItems(username, 'artist') : [];
                 const starredArtistIds = new Set(starredItems.map((i: any) => parseInt(i.item_id, 10)).filter(id => !isNaN(id)));
 
-                const filtered = allArtists.filter(artist => {
-                    if (isAdmin) return true;
-                    if (req.artistId && artist.id === req.artistId) return true;
-                    if (artist.visibility === 'public' || artist.visibility === 'unlisted') return true;
-                    if (formalReleaseArtistIds.has(artist.id)) return true;
-                    if (publicAlbumArtistIds.has(artist.id)) return true;
-                    if (publicTrackArtistIds.has(artist.id)) return true;
-                    if (starredArtistIds.has(artist.id)) return true;
-                    return false;
-                });
+                // 5. Real artwork presence (avoids returning broken/blank 1x1 PNG URLs)
+                const artistIdsWithCover: Set<number> | null =
+                    typeof (library as any).getArtistIdsWithCover === "function"
+                        ? (library as any).getArtistIdsWithCover()
+                        : null;
 
-                return filtered.map(a => ({
-                    ...a,
-                    coverImage: `/api/artists/${a.id}/cover`,
-                    bannerImage: a.banner_path ? `/api/artists/${a.id}/banner` : null,
-                    starred: username ? social.isStarred(username, 'artist', String(a.id)) : false,
-                    rating: username ? social.getItemRating(username, 'artist', String(a.id)) : 0
-                }));
+                const mapped = allArtists
+                    .filter(artist => {
+                        if (isAdmin) return true;
+                        if (req.artistId && artist.id === req.artistId) return true;
+                        if (artist.visibility === 'public' || artist.visibility === 'unlisted') return true;
+                        if (formalReleaseArtistIds.has(artist.id)) return true;
+                        if (publicAlbumArtistIds.has(artist.id)) return true;
+                        if (publicTrackArtistIds.has(artist.id)) return true;
+                        if (starredArtistIds.has(artist.id)) return true;
+                        return false;
+                    })
+                    .map(a => {
+                        const isReleasing = formalReleaseArtistIds.has(a.id);
+                        const hasPublicContent =
+                            isReleasing ||
+                            publicAlbumArtistIds.has(a.id) ||
+                            publicTrackArtistIds.has(a.id);
+                        const isInstanceArtist =
+                            a.isLibraryArtist === false ||
+                            a.visibility === "public" ||
+                            a.visibility === "unlisted" ||
+                            hasPublicContent ||
+                            (req.artistId != null && a.id === req.artistId);
+                        const hasCover = artistIdsWithCover
+                            ? artistIdsWithCover.has(a.id)
+                            : Boolean(a.photo_path);
+
+                        return {
+                            ...a,
+                            hasCover,
+                            coverImage: hasCover ? `/api/artists/${a.id}/cover` : null,
+                            bannerImage: a.banner_path ? `/api/artists/${a.id}/banner` : null,
+                            isInstanceArtist,
+                            isLibraryArtist: !isInstanceArtist,
+                            isReleasing,
+                            hasPublicContent,
+                            starred: username ? social.isStarred(username, 'artist', String(a.id)) : false,
+                            rating: username ? social.getItemRating(username, 'artist', String(a.id)) : 0
+                        };
+                    });
+
+                if (scope === "instance") return mapped.filter(a => a.isInstanceArtist);
+                if (scope === "library") return mapped.filter(a => !a.isInstanceArtist);
+                return mapped;
             });
         } catch (error) {
             console.error("Error getting artists:", error);
@@ -265,13 +300,38 @@ export function createArtistsRoutes(container: ServiceContainer): Router {
                  return false;
              });
  
+             const hasCover = Boolean(
+                 artist.photo_path ||
+                 formalReleases.some(r => r.cover_path) ||
+                 allLibraryAlbums.some(a => a.cover_path) ||
+                 allArtistTracks.some(t => t.external_artwork)
+             );
+             const isInstanceArtist =
+                 artist.isLibraryArtist === false ||
+                 artist.visibility === "public" ||
+                 artist.visibility === "unlisted" ||
+                 publicFormalReleases.length > 0 ||
+                 libraryAlbums.some(a => a.visibility === "public" || a.visibility === "unlisted") ||
+                 (req.artistId != null && req.artistId === artist.id);
+
+             const mappedLooseTracks = looseTracks.map(t => ({
+                 ...t,
+                 artistId: t.artist_id,
+                 albumId: t.album_id,
+                 artistName: t.artist_name || artist.name,
+                 path: t.file_path,
+             }));
+
              res.json({
                  ...artist,
-                 coverImage: `/api/artists/${artist.id}/cover`,
+                 hasCover,
+                 coverImage: hasCover ? `/api/artists/${artist.id}/cover` : null,
                  bannerImage: artist.banner_path ? `/api/artists/${artist.id}/banner` : null,
+                 isInstanceArtist,
+                 isLibraryArtist: !isInstanceArtist,
                  releases: publicFormalReleases.map(r => ({ ...r, coverImage: r.cover_path })),
                  albums: libraryAlbums.map(a => ({ ...a, coverImage: a.cover_path })),
-                 tracks: looseTracks,
+                 tracks: mappedLooseTracks,
                  starred: req.username ? social.isStarred(req.username, 'artist', String(artist.id)) : false,
                  rating: req.username ? social.getItemRating(req.username, 'artist', String(artist.id)) : 0
              });

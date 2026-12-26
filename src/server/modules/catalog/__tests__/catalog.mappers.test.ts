@@ -90,6 +90,30 @@ describe('Catalog Mappers', () => {
             expect(result.waveform).toBeNull();
             expect(result.filename).toBeUndefined();
         });
+
+        test('returns null coverUrl when album_cover_path is explicitly null', () => {
+            const mockTrack: any = {
+                id: 4,
+                album_id: 50,
+                album_cover_path: null,
+                external_artwork: null,
+                file_path: 'artist/album/01.mp3',
+                service: 'local'
+            };
+            expect(mapTrackDTO(mockTrack, mockDatabase).coverUrl).toBeNull();
+        });
+
+        test('returns null coverUrl for cover-less Google Drive tracks', () => {
+            const mockTrack: any = {
+                id: 5,
+                album_id: 51,
+                album_cover_path: null,
+                external_artwork: null,
+                file_path: null,
+                service: 'google-drive'
+            };
+            expect(mapTrackDTO(mockTrack, mockDatabase).coverUrl).toBeNull();
+        });
     });
 
     describe('mapAlbumDTO', () => {

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
 import API from "../services/api";
 import {
   Play,
@@ -28,8 +29,8 @@ import clsx from "clsx";
 
 const Tracks = () => {
   const { data: tracks = [], isLoading: loading } = useQuery({
-    queryKey: queryKeys.tracks(false),
-    queryFn: () => API.getTracks({ mine: false }),
+    queryKey: queryKeys.tracks(false, "public"),
+    queryFn: () => API.getTracks({ mine: false, scope: "public" }),
   });
   const [filter, setFilter] = useState("");
   const { playTrack } = usePlayerStore();
@@ -114,23 +115,33 @@ const Tracks = () => {
     <div className="space-y-8 min-h-screen pb-20">
       <PageHeader 
         title="Tracks" 
-        subtitle={`Explore the complete audio library (${tracks.length} tracks)`}
+        subtitle={`Explore public tracks (${tracks.length} tracks)`}
         icon={Music}
         iconColor="text-primary"
       >
-        <div className="relative group w-full sm:w-80">
-          <Search
-            className="absolute left-4 top-1/2 -translate-y-1/2 opacity-40 group-focus-within:opacity-100 transition-opacity"
-            size={18}
-          />
-          <input
-            type="text"
-            aria-label="Filter tracks"
-            placeholder="Search titles, artists..."
-            className="input input-bordered w-full pl-12 rounded-2xl transition-all"
-            value={filter}
-            onChange={(e) => setFilter(e.target.value)}
-          />
+        <div className="flex flex-col sm:flex-row items-center gap-3 w-full sm:w-auto">
+          <div className="relative group w-full sm:w-80">
+            <Search
+              className="absolute left-4 top-1/2 -translate-y-1/2 opacity-40 group-focus-within:opacity-100 transition-opacity"
+              size={18}
+            />
+            <input
+              type="text"
+              aria-label="Filter tracks"
+              placeholder="Search titles, artists..."
+              className="input input-bordered w-full pl-12 rounded-2xl transition-all"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            />
+          </div>
+          {isAdminAuthenticated && (
+            <Link
+              to="/archive"
+              className="btn btn-sm btn-ghost border border-base-content/10 h-10 whitespace-nowrap w-full sm:w-auto"
+            >
+              Private Archive →
+            </Link>
+          )}
         </div>
       </PageHeader>
 

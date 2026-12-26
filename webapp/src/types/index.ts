@@ -48,6 +48,11 @@ export interface Track {
 	podcast_episode_num?: number;
 	podcast_season_num?: number;
 	podcast_episode_type?: string;
+	service?: string;
+	album_is_release?: boolean | number | null;
+	album_visibility?: string;
+	album_status?: string;
+	album_cover_path?: string | null;
 }
 
 interface ReleaseTrack {
@@ -116,8 +121,11 @@ export interface Artist {
 	slug?: string;
 	description?: string;
 	bio?: string;
-	coverImage?: string;
+	coverImage?: string | null;
 	bannerImage?: string | null;
+	hasCover?: boolean;
+	isInstanceArtist?: boolean;
+	hasPublicContent?: boolean;
 	postParams?: unknown; // ActivityPub actor
 	albums?: Album[];
 	releases?: Release[];

@@ -326,8 +326,14 @@ const Home = () => {
               </h2>
               <p className="text-sm opacity-40 font-medium">Newest items in your personal collection</p>
             </div>
-            {/* No "View All": the full private archive lives at /library, which is
-                gated to admins/artists — linking it here 404s for listeners. */}
+            {(canViewPrivateLibrary || !!user?.artistId) && (
+              <Link
+                to="/archive"
+                className="btn btn-link btn-sm no-underline opacity-40 hover:opacity-100 tracking-normal font-black text-xs"
+              >
+                View Archive →
+              </Link>
+            )}
           </div>
 
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8 gap-4 lg:gap-6 opacity-80">

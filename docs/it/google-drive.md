@@ -55,6 +55,13 @@ chiave su Google Cloud o smetti di condividere le cartelle.
   server a te.
 - **Non disponibili per i brani di Drive**: copertine, forme d'onda, download,
   modifica dei tag nel file e la radio, che richiede file locali.
+- **Consultazione in TuneCamp**: i brani Drive, gli artisti di sola libreria,
+  gli album Drive privati e le playlist generate dalle cartelle restano fuori da
+  **Explore → Artists** e **Explore → Releases → Tracks**, e sono riuniti in
+  **Studio → Archive** con un'interfaccia minimalista senza copertine vuote
+  (filtrabile per **All / Local Server / Google Drive**). Anche **Home →
+  Library Additions** omette gli album Drive privi di copertina e le pagine degli
+  artisti di sola libreria mostrano un'intestazione compatta senza `RSS Feed`.
 - **I brani che elimini in TuneCamp restano fuori**, anche se i file sono ancora su
   Drive. Per farli tornare, rimuovi la cartella e collegala di nuovo (se è
   l'unica: **Disconnect**, poi ricollega; serve di nuovo la chiave JSON).
