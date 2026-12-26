@@ -435,4 +435,57 @@ describe('origin and follow checks on inbound content', () => {
         await handleCreateActivity(db, note, 'https://evil.test/users/mallory', null, undefined, jest.fn());
         expect(db.addApReply).not.toHaveBeenCalled();
     });
+
+    test('Create: inbound reply claiming a local actor and local reply URI is rejected', async () => {
+        const db = makeDb({ getApNote: jest.fn().mockReturnValue({ id: 1 }) });
+        const note = new Note({
+            id: uri('https://site.test/api/ap/note/reply/poc203a'),
+            content: '<p>forged reply via leaked key</p>',
+            attribution: uri('https://site.test/users/sudo-records'),
+            replyTarget: uri('https://site.test/api/ap/note/release/demo/1'),
+        });
+        await handleCreateActivity(
+            db,
+            note,
+            'https://site.test/users/sudo-records',
+            null,
+            'https://site.test/users/sudo-records/activities/create-reply-poc203a',
+            jest.fn(),
+            ['https://site.test'],
+        );
+        expect(db.addApReply).not.toHaveBeenCalled();
+        expect(db.upsertRemoteContent).not.toHaveBeenCalled();
+    });
+
+    test('Create: inbound reply whose attributedTo differs from activity actor is rejected', async () => {
+        const db = makeDb({ getApNote: jest.fn().mockReturnValue({ id: 1 }) });
+        const note = new Note({
+            id: uri('https://m.test/notes/reply-spoof'),
+            content: 'impersonating bob on same server',
+            attribution: uri('https://m.test/users/bob'),
+            replyTarget: uri('https://site.test/notes/1'),
+        });
+        await handleCreateActivity(
+            db,
+            note,
+            'https://m.test/users/alice',
+            null,
+            undefined,
+            jest.fn(),
+            ['https://site.test'],
+        );
+        expect(db.addApReply).not.toHaveBeenCalled();
+    });
+
+    test('Announce: local-origin discovery objects are rejected', async () => {
+        const db = makeDb(FOLLOWED);
+        const audio = new Audio({
+            id: uri('https://site.test/audio/1'),
+            name: 'Forged local track',
+            attribution: uri('https://site.test/users/sudo-records'),
+        });
+        const author = new Person({ id: uri('https://site.test/users/sudo-records'), name: 'Sudo Records' });
+        await handleAnnounceDiscovery(db, audio, author, ['https://site.test']);
+        expect(db.upsertRemoteContent).not.toHaveBeenCalled();
+    });
 });

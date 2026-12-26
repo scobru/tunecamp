@@ -428,9 +428,11 @@ export function createAuthService(
 
 		async init(): Promise<void> {
 			const user = db
-				.prepare("SELECT id, password_hash, role FROM admin WHERE username = ?")
+				.prepare(
+					"SELECT id, username, password_hash, role FROM admin WHERE username = ? COLLATE NOCASE",
+				)
 				.get(adminUser) as
-				| { id: number; password_hash: string; role: UserRole }
+				| { id: number; username: string; password_hash: string; role: UserRole }
 				| undefined;
 
 			if (!user) {
@@ -439,8 +441,24 @@ export function createAuthService(
 				);
 				await this.createAdmin(adminUser, adminPass, null, UserRole.ROOT_ADMIN);
 			} else {
-				// We no longer overwrite the password from configuration if it exists.
-				// This allows users to change their password via the UI without it being reset on restart.
+				// Root admin password always comes from configuration (TUNECAMP_ADMIN_PASS).
+				// Sync the stored hash if it drifted (e.g. legacy UI change or updated env var).
+				const matchesConfigured = await this.verifyPassword(
+					adminPass,
+					user.password_hash,
+				);
+				if (!matchesConfigured) {
+					console.log(
+						`🔐 Syncing password for admin '${adminUser}' from TUNECAMP_ADMIN_PASS...`,
+					);
+					const hash = await this.hashPassword(adminPass);
+					db.prepare(
+						"UPDATE admin SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+					).run(hash, user.id);
+					clearDefaultPasswordCache();
+					this.revokeTokens(user.id);
+				}
+
 				// Only enforce the role if it's the configured primary admin.
 				if (user.role !== "admin" && user.role !== "root_admin") {
 					console.log(
@@ -480,9 +498,22 @@ export function createAuthService(
 			const cached = defaultPasswordCache.get(username);
 			if (cached !== undefined) return cached;
 			const user = db
-				.prepare("SELECT password_hash FROM admin WHERE username = ?")
-				.get(username) as { password_hash: string } | undefined;
+				.prepare(
+					"SELECT id, username, password_hash FROM admin WHERE username = ? COLLATE NOCASE",
+				)
+				.get(username) as
+				| { id: number; username: string; password_hash: string }
+				| undefined;
 			if (!user) return false;
+			const envAdminPass = process.env.TUNECAMP_ADMIN_PASS;
+			const isConfiguredRootAdmin =
+				user.id === 1 ||
+				user.username.toLowerCase() === adminUser.toLowerCase();
+			if (isConfiguredRootAdmin && envAdminPass) {
+				const isWeak = envAdminPass === "tunecamp" || envAdminPass === "admin";
+				defaultPasswordCache.set(username, isWeak);
+				return isWeak;
+			}
 			// Known weak/built-in defaults that MUST be changed before the instance is exposed:
 			// - "tunecamp": sentinel set after an admin resets a user's password
 			// - "admin": the built-in initial admin password (TUNECAMP_ADMIN_PASS default)
@@ -667,7 +698,20 @@ export function createAuthService(
 				console.log(`❌ [AUTH] No password provided for: ${username}`);
 				return false;
 			}
-			const valid = await this.verifyPassword(password, user.password_hash);
+			const isConfiguredRootAdmin =
+				user.id === 1 ||
+				user.username.toLowerCase() === adminUser.toLowerCase();
+			const envAdminPass = process.env.TUNECAMP_ADMIN_PASS;
+			let valid = false;
+			if (isConfiguredRootAdmin && envAdminPass) {
+				const given = Buffer.from(password, "utf8");
+				const expected = Buffer.from(envAdminPass, "utf8");
+				valid =
+					given.length === expected.length &&
+					crypto.timingSafeEqual(given, expected);
+			} else {
+				valid = await this.verifyPassword(password, user.password_hash);
+			}
 			if (!valid) {
 				console.log(`❌ [AUTH] Password mismatch for ${username}`);
 				return false;
@@ -1243,6 +1287,11 @@ export function createAuthService(
 		},
 
 		async changePassword(username: string, newPassword: string): Promise<void> {
+			if (this.isRootAdmin(username)) {
+				throw new Error(
+					"Root admin password is managed via TUNECAMP_ADMIN_PASS and cannot be changed from the UI",
+				);
+			}
 			const hash = await this.hashPassword(newPassword);
 			db.prepare(
 				"UPDATE admin SET password_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE username = ? COLLATE NOCASE",
@@ -1268,7 +1317,7 @@ export function createAuthService(
 					"SELECT id, username FROM admin WHERE email = ? COLLATE NOCASE AND is_active = 1",
 				)
 				.get(email) as { id: number; username: string } | undefined;
-			if (!user) return null;
+			if (!user || user.id === 1) return null;
 
 			const token = crypto.randomBytes(32).toString("hex");
 			const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
@@ -1294,7 +1343,7 @@ export function createAuthService(
 					"SELECT id, admin_id FROM password_reset_tokens WHERE token_hash = ? AND used_at IS NULL AND expires_at > datetime('now')",
 				)
 				.get(tokenHash) as { id: number; admin_id: number } | undefined;
-			if (!row) return false;
+			if (!row || row.admin_id === 1) return false;
 
 			const hash = await this.hashPassword(newPassword);
 			db.prepare(
@@ -1370,7 +1419,7 @@ export function createAuthService(
 						security_a2_hash: string | null;
 				  }
 				| undefined;
-			if (!user || !user.security_a1_hash || !user.security_a2_hash)
+			if (!user || user.id === 1 || !user.security_a1_hash || !user.security_a2_hash)
 				return false;
 
 			const v1 = await this.verifyPassword(
@@ -1401,9 +1450,9 @@ export function createAuthService(
 
 		isRootAdmin(username: string): boolean {
 			const row = db
-				.prepare("SELECT id FROM admin WHERE username = ? COLLATE NOCASE")
-				.get(username) as { id: number } | undefined;
-			return row?.id === 1;
+				.prepare("SELECT id, role FROM admin WHERE username = ? COLLATE NOCASE")
+				.get(username) as { id: number; role?: string } | undefined;
+			return row?.id === 1 || row?.role === UserRole.ROOT_ADMIN;
 		},
 
 	};

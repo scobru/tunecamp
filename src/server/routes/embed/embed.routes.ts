@@ -64,6 +64,7 @@ export function createEmbedRoutes(container: ServiceContainer): Router {
         artist_id: track?.artist_id,
         album_id: track?.album_id,
         file_path: track?.file_path,
+        service: track?.service,
       },
       GUEST,
       trackLookups,

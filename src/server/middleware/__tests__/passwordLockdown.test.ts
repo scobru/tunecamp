@@ -92,9 +92,17 @@ describe('default password lockdown', () => {
         expect(res.status).toBe(200);
     });
 
-    test('lifts the lockdown once the password is changed', async () => {
-        await authService.changePassword('admin', 'a-real-password');
-        const res = await request(app).get('/api/admin/users').set('Authorization', `Bearer ${token}`);
+    test('lifts the lockdown once the root admin password is updated via env config', async () => {
+        const updatedAuthService = createAuthService(database.db, 'test-secret', 'admin', 'a-real-password');
+        await updatedAuthService.init();
+        const row: any = database.db.prepare("SELECT token_version FROM admin WHERE username = 'admin'").get();
+        const freshToken = updatedAuthService.generateToken({ username: 'admin', userId: 1, role: 'root_admin', tokenVersion: row.token_version });
+        const freshMiddleware = createAuthMiddleware(updatedAuthService);
+        const freshApp = express();
+        freshApp.use(express.json());
+        freshApp.use('/api', freshMiddleware.requirePasswordChanged);
+        freshApp.all('*', (_req, res) => { res.json({ reached: true }); });
+        const res = await request(freshApp).get('/api/admin/users').set('Authorization', `Bearer ${freshToken}`);
         expect(res.status).toBe(200);
     });
 });

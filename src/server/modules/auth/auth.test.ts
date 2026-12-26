@@ -23,6 +23,12 @@ describe("AuthService", () => {
                 epub TEXT NOT NULL,
                 alias TEXT UNIQUE NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS artists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                slug TEXT UNIQUE NOT NULL,
+                visibility TEXT DEFAULT 'public'
+            );
         `);
 		authService = createAuthService(db, "secret", "admin", "tunecamp");
 		await authService.init();
@@ -46,10 +52,11 @@ describe("AuthService", () => {
 		expect(isDefault).toBe(true);
 	});
 
-	test("isDefaultPassword returns false for changed password", async () => {
-		await authService.changePassword("admin", "newpassword");
-		const isDefault = await authService.isDefaultPassword("admin");
-		expect(isDefault).toBe(false);
+	test("isDefaultPassword returns false for changed non-root password", async () => {
+		await authService.createUser("alice", "tunecamp", null);
+		expect(await authService.isDefaultPassword("alice")).toBe(true);
+		await authService.changePassword("alice", "newpassword");
+		expect(await authService.isDefaultPassword("alice")).toBe(false);
 	});
 
 	test("isDefaultPassword returns false for non-existent user", async () => {
@@ -57,7 +64,7 @@ describe("AuthService", () => {
 		expect(isDefault).toBe(false);
 	});
 
-	test("isDefaultPassword returns true for built-in default password 'admin'", async () => {
+	test("isDefaultPassword returns true for built-in default password 'admin' and clears when env password is updated", async () => {
 		const adminDb = new Database(":memory:");
 		adminDb.exec(`
             CREATE TABLE IF NOT EXISTS zen_users (
@@ -65,13 +72,53 @@ describe("AuthService", () => {
                 epub TEXT NOT NULL,
                 alias TEXT UNIQUE NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS artists (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                slug TEXT UNIQUE NOT NULL,
+                visibility TEXT DEFAULT 'public'
+            );
         `);
 		const svc = createAuthService(adminDb, "secret", "admin", "admin");
 		await svc.init();
 		expect(await svc.isDefaultPassword("admin")).toBe(true);
-		await svc.changePassword("admin", "a-strong-passphrase");
-		expect(await svc.isDefaultPassword("admin")).toBe(false);
+
+		const updatedSvc = createAuthService(
+			adminDb,
+			"secret",
+			"admin",
+			"a-strong-passphrase",
+		);
+		await updatedSvc.init();
+		expect(await updatedSvc.isDefaultPassword("admin")).toBe(false);
+		expect(
+			await updatedSvc.authenticateUser("admin", "a-strong-passphrase"),
+		).toBeTruthy();
+		expect(await updatedSvc.authenticateUser("admin", "admin")).toBe(false);
 		adminDb.close();
+	});
+
+	test("changePassword refuses root admin", async () => {
+		await expect(
+			authService.changePassword("admin", "newpassword"),
+		).rejects.toThrow(/TUNECAMP_ADMIN_PASS/i);
+	});
+
+	test("authenticateUser always prefers TUNECAMP_ADMIN_PASS env var for root admin", async () => {
+		const prev = process.env.TUNECAMP_ADMIN_PASS;
+		process.env.TUNECAMP_ADMIN_PASS = "EnvRootSecret123!";
+		try {
+			expect(
+				await authService.authenticateUser("admin", "EnvRootSecret123!"),
+			).toBeTruthy();
+			expect(await authService.authenticateUser("admin", "tunecamp")).toBe(
+				false,
+			);
+			expect(await authService.isDefaultPassword("admin")).toBe(false);
+		} finally {
+			if (prev === undefined) delete process.env.TUNECAMP_ADMIN_PASS;
+			else process.env.TUNECAMP_ADMIN_PASS = prev;
+		}
 	});
 
 	describe("Token Management", () => {

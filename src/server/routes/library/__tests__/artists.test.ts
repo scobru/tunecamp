@@ -2,7 +2,9 @@ import { createArtistsRoutes } from '../artists.js';
 import express from 'express';
 import request from 'supertest';
 import { jest } from '@jest/globals';
-import type { DatabaseService } from '../../../core/database.js';
+import { createDatabase, type DatabaseService } from '../../../core/database.js';
+import { createLibraryStatsRoutes } from '../../admin/library-stats.js';
+import { DiscoveryService } from '../../../modules/catalog/discovery.service.js';
 
 describe('Artists Routes', () => {
     let app: express.Express;
@@ -148,6 +150,18 @@ describe('Artists Routes', () => {
 
             expect(response.status).toBe(200);
             expect(response.body.name).toBe('Artist 1');
+        });
+
+        test('lists Google Drive tracks with no album to admins only', async () => {
+            mockDatabase.getArtist.mockReturnValue({ id: 1, name: 'Artist 1', slug: 'artist-1' });
+            mockDatabase.getTracksByArtist.mockReturnValue([
+                { id: 1, album_id: null, title: 'Drive', service: 'google-drive', file_path: null },
+                { id: 2, album_id: null, title: 'Link', service: 'link', file_path: null }
+            ]);
+            const titles = async (isAdmin: string) =>
+                (await request(app).get('/api/artists/1').set('x-is-admin', isAdmin)).body.tracks.map((t: any) => t.title);
+            expect(await titles('false')).toEqual(['Link']);
+            expect(await titles('true')).toEqual(['Drive', 'Link']);
         });
 
         test('returns artist with private album if user has starred a track in it', async () => {
@@ -307,3 +321,48 @@ describe('Artists Routes', () => {
     });
 });
 
+describe('Artist secrets', () => {
+    let db: DatabaseService;
+    let app: express.Express;
+    let artistId: number;
+
+    beforeEach(() => {
+        db = createDatabase(':memory:');
+        artistId = db.createArtist('Leaky');
+        db.updateArtist(artistId, undefined, undefined, undefined, undefined, undefined, undefined, 'public');
+        db.updateArtistKeys(artistId, 'PUB', 'SECRET-KEY');
+        db.setArtistStripeAccountId(artistId, 'acct_secret');
+        const trackId = db.createTrack({ title: 'T', artist_id: artistId, file_path: 't.mp3' } as any);
+        db.recordPlay(trackId);
+
+        app = express();
+        app.use((req: any, _res, next) => {
+            req.username = 'root';
+            req.isAdmin = true;
+            next();
+        });
+        const container = { database: db, library: db, social: db, musicDir: '/tmp/music' } as any;
+        app.use('/api/artists', createArtistsRoutes(container));
+        app.use('/api/stats', createLibraryStatsRoutes(container));
+    });
+
+    afterEach(() => db.db.close());
+
+    test('never reach a response, but stay readable on the server', async () => {
+        const responses = [
+            await request(app).get('/api/artists'),
+            await request(app).get(`/api/artists/${artistId}`),
+            await request(app).get('/api/artists/leaky'),
+            await request(app).put(`/api/artists/${artistId}`).send({ bio: 'new' }),
+            await request(app).get('/api/stats/top-artists'),
+        ];
+        const search = await new DiscoveryService(db, {} as any, {} as any).search('leaky', true);
+
+        for (const body of [...responses.map(r => r.text), JSON.stringify(search), JSON.stringify(db.search('leaky'))]) {
+            expect(body).toContain('Leaky');
+            expect(body).not.toMatch(/SECRET-KEY|private_key|acct_secret|stripe_account_id/);
+        }
+        expect(db.getArtist(artistId)).toHaveProperty('private_key', 'SECRET-KEY');
+        expect(db.getArtist(artistId)).toHaveProperty('stripe_account_id', 'acct_secret');
+    });
+});

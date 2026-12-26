@@ -1,6 +1,8 @@
 import crypto from "crypto";
 import { createFederation, Person, Endpoints, CryptographicKey, Follow, Accept, Undo, Announce, Service, Note, Like, Image, Create, Audio, Article, Move, Delete, Update } from "@fedify/fedify";
 import { BetterSqliteKvStore } from "./fedify-kv.js";
+import { createSafeFederationLoaders, isSsrfBlockedError } from "./safe-loader.js";
+import { isLocalOrigin } from "./inbox-guard.js";
 import { renderApMarkdown } from "../../common/ap-markdown.js";
 import type { DatabaseService } from "../../core/database.js";
 import type { ServerConfig } from "../../core/config.js";
@@ -43,8 +45,26 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
         }
     };
 
+    // Only fall back from an authenticated document load to an unauthenticated one
+    // when the remote rejected the signed request — never retry an SSRF-blocked or
+    // timed-out URL (which previously doubled timeout probes to ~21s).
+    const loadWithFallback = async <T>(authLoad: () => Promise<T>, fallbackLoad: () => Promise<T>): Promise<T | null> => {
+        try {
+            const primary = await authLoad();
+            if (primary != null) return primary;
+        } catch (error) {
+            if (isSsrfBlockedError(error)) return null;
+        }
+        try {
+            return await fallbackLoad();
+        } catch {
+            return null;
+        }
+    };
+
     const federation = createFederation<void>({
         kv,
+        ...createSafeFederationLoaders(kv, () => dbService.getSetting("publicUrl") || config.publicUrl),
     });
 
     federation.setNodeInfoDispatcher("/nodeinfo/2.1", async (ctx) => {
@@ -408,11 +428,24 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
         };
     });
 
+    const getLocalOrigins = (ctx?: any): string[] => {
+        const origins: string[] = [];
+        const configured = dbService.getSetting("publicUrl") || config.publicUrl;
+        if (configured) origins.push(configured);
+        if (ctx?.origin) origins.push(ctx.origin);
+        return origins;
+    };
+
     // Inbox listeners for handling Follow/Unfollow activities
     federation
         .setInboxListeners("/users/{handle}/inbox", "/inbox")
         .on(Follow, async (ctx, follow) => {
             if (follow.objectId == null) return;
+            const localOrigins = getLocalOrigins(ctx);
+            if (isLocalOrigin(follow.actorId?.toString(), localOrigins)) {
+                console.warn(`⛔ Ignoring inbound Follow claiming local actor: ${follow.actorId?.toString()}`);
+                return;
+            }
 
             const parsed = ctx.parseUri(follow.objectId);
             if (parsed?.type !== "actor") return;
@@ -421,15 +454,18 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
             const isSite = isSiteHandle(handle, dbService);
 
             const docLoader = await getAuthenticatedLoader(ctx, isSite ? getSiteHandle(dbService) : handle);
-            const follower = await follow.getActor({ documentLoader: docLoader }).catch(() => null) || await follow.getActor(ctx).catch(() => null);
+            const follower = await loadWithFallback(
+                () => follow.getActor({ documentLoader: docLoader }),
+                () => follow.getActor(ctx),
+            );
 
             // Derive the follower URI even when the actor document could not be
             // fetched — `Follow.actorId` is always present — so a transient network
             // failure never silently drops the follow (which previously required the
             // remote to re-send the request, and left nothing to recover on restart).
             const followerUri = follower?.id?.toString() || follow.actorId?.toString();
-            if (!followerUri) {
-                console.warn(`⚠️ Follow for ${handle} received without a resolvable actor URI; ignoring.`);
+            if (!followerUri || isLocalOrigin(followerUri, localOrigins)) {
+                console.warn(`⚠️ Follow for ${handle} received with missing or local actor URI; ignoring.`);
                 return;
             }
             const followerInbox = follower?.inboxId?.toString() || "";
@@ -450,16 +486,31 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
         })
         .on(Accept, async (ctx, accept) => {
             // Handle Accept from a Relay
+            const localOrigins = getLocalOrigins(ctx);
+            if (isLocalOrigin(accept.actorId?.toString(), localOrigins)) return;
             const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-            const actor = await accept.getActor({ documentLoader: docLoader }).catch(() => null) || await accept.getActor(ctx).catch(() => null);
+            const actor = await loadWithFallback(
+                () => accept.getActor({ documentLoader: docLoader }),
+                () => accept.getActor(ctx),
+            );
+            if (isLocalOrigin(actor?.id?.toString(), localOrigins)) return;
             handleAcceptActivity(dbService, actor);
         })
         .on(Announce, async (ctx, announce) => {
+            const localOrigins = getLocalOrigins(ctx);
+            if (isLocalOrigin(announce.actorId?.toString(), localOrigins)) {
+                console.warn(`⛔ Ignoring inbound Announce claiming local actor: ${announce.actorId?.toString()}`);
+                return;
+            }
             try {
                 const objectUri = announce.objectId?.toString();
                 if (objectUri && dbService.getApNote(objectUri)) {
                     const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-                    const actor = await announce.getActor({ documentLoader: docLoader }).catch(() => null) || await announce.getActor(ctx).catch(() => null);
+                    const actor = await loadWithFallback(
+                        () => announce.getActor({ documentLoader: docLoader }),
+                        () => announce.getActor(ctx),
+                    );
+                    if (isLocalOrigin(actor?.id?.toString(), localOrigins)) return;
                     handleAnnounceBoost(dbService, objectUri, announce.id?.toString(), actor);
                     return;
                 }
@@ -470,18 +521,26 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
             // This is where "Discovery" happens via Relay or Federating Instances
             try {
                 const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-                const object = await announce.getObject({ documentLoader: docLoader }).catch(() => null) || await announce.getObject(ctx).catch(() => null);
+                const object = await loadWithFallback(
+                    () => announce.getObject({ documentLoader: docLoader }),
+                    () => announce.getObject(ctx),
+                );
                 if (!(object instanceof Note) && !(object instanceof Audio)) return;
 
-                const author = await (object as any).getAttribution({ documentLoader: docLoader }).catch(() => null) || await (object as any).getAttribution(ctx).catch(() => null);
+                const author = await loadWithFallback(
+                    () => (object as any).getAttribution({ documentLoader: docLoader }),
+                    () => (object as any).getAttribution(ctx),
+                );
                 if (!author) return;
 
-                await handleAnnounceDiscovery(dbService, object, author);
+                await handleAnnounceDiscovery(dbService, object, author, localOrigins);
             } catch (e) {
                 console.error("❌ Error processing Announce:", e);
             }
         })
         .on(Like, async (ctx, like) => {
+            const localOrigins = getLocalOrigins(ctx);
+            if (isLocalOrigin(like.actorId?.toString(), localOrigins)) return;
             const objectUri = like.objectId?.toString();
             if (!objectUri) return;
 
@@ -493,12 +552,21 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
 
             const artist = note.artist_id ? dbService.getArtist(note.artist_id) : null;
             const docLoader = await getAuthenticatedLoader(ctx, artist?.slug || getSiteHandle(dbService));
-            const actor = await like.getActor({ documentLoader: docLoader }).catch(() => null) || await like.getActor(ctx).catch(() => null);
+            const actor = await loadWithFallback(
+                () => like.getActor({ documentLoader: docLoader }),
+                () => like.getActor(ctx),
+            );
+            if (isLocalOrigin(actor?.id?.toString(), localOrigins)) return;
             handleLikeActivity(dbService, objectUri, like.id?.toString(), actor);
         })
         .on(Undo, async (ctx, undo) => {
+            const localOrigins = getLocalOrigins(ctx);
+            if (isLocalOrigin(undo.actorId?.toString(), localOrigins)) return;
             const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-            const object = await undo.getObject({ documentLoader: docLoader }).catch(() => null) || await undo.getObject(ctx).catch(() => null);
+            const object = await loadWithFallback(
+                () => undo.getObject({ documentLoader: docLoader }),
+                () => undo.getObject(ctx),
+            );
 
             if (object instanceof Follow) {
                 const follow = object;
@@ -512,8 +580,13 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
                 if (!isSite && !dbService.getArtistBySlug(handle)) return;
 
                 const docLoaderFollow = await getAuthenticatedLoader(ctx, isSite ? getSiteHandle(dbService) : handle);
-                const unfollower = await undo.getActor({ documentLoader: docLoaderFollow }).catch(() => null) || await undo.getActor(ctx).catch(() => null);
-                handleUndoFollow(dbService, handle, isSite, unfollower?.id?.toString());
+                const unfollower = await loadWithFallback(
+                    () => undo.getActor({ documentLoader: docLoaderFollow }),
+                    () => undo.getActor(ctx),
+                );
+                const unfollowerUri = unfollower?.id?.toString();
+                if (isLocalOrigin(unfollowerUri, localOrigins)) return;
+                handleUndoFollow(dbService, handle, isSite, unfollowerUri);
             } else if (object instanceof Like) {
                 const like = object;
                 const objectUri = like.objectId?.toString();
@@ -523,16 +596,26 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
 
                 const artist = note.artist_id ? dbService.getArtist(note.artist_id) : null;
                 const docLoaderLike = await getAuthenticatedLoader(ctx, artist?.slug || getSiteHandle(dbService));
-                const actor = await undo.getActor({ documentLoader: docLoaderLike }).catch(() => null) || await undo.getActor(ctx).catch(() => null);
-                handleUndoLike(dbService, objectUri, actor?.id?.toString());
+                const actor = await loadWithFallback(
+                    () => undo.getActor({ documentLoader: docLoaderLike }),
+                    () => undo.getActor(ctx),
+                );
+                const actorUri = actor?.id?.toString();
+                if (isLocalOrigin(actorUri, localOrigins)) return;
+                handleUndoLike(dbService, objectUri, actorUri);
             } else if (object instanceof Announce) {
                 const announce = object;
                 const objectUri = announce.objectId?.toString();
                 if (!objectUri || !dbService.getApNote(objectUri)) return;
 
                 const docLoaderAnnounce = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-                const actor = await undo.getActor({ documentLoader: docLoaderAnnounce }).catch(() => null) || await undo.getActor(ctx).catch(() => null);
-                handleUndoAnnounce(dbService, objectUri, actor?.id?.toString());
+                const actor = await loadWithFallback(
+                    () => undo.getActor({ documentLoader: docLoaderAnnounce }),
+                    () => undo.getActor(ctx),
+                );
+                const actorUri = actor?.id?.toString();
+                if (isLocalOrigin(actorUri, localOrigins)) return;
+                handleUndoAnnounce(dbService, objectUri, actorUri);
             }
         })
         .on(Create, async (ctx, create) => {
@@ -543,26 +626,50 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
             // inbox in routes/network/activitypub.ts, which only the /api/ap mount could
             // reach and so never ran for real federation traffic.
             try {
+                const localOrigins = getLocalOrigins(ctx);
+                const actorUri = create.actorId?.toString();
+                if (!actorUri) return;
+                if (
+                    isLocalOrigin(actorUri, localOrigins) ||
+                    isLocalOrigin(create.objectId?.toString(), localOrigins) ||
+                    isLocalOrigin(create.id?.toString(), localOrigins)
+                ) {
+                    console.warn(`⛔ Ignoring inbound Create claiming local actor or object: actor=${actorUri}`);
+                    return;
+                }
+                // Never dereference a cross-origin object IRI: handleCreateActivity rejects
+                // cross-origin objects anyway, so fetching them would only act as an SSRF sink.
+                if (create.objectId && !sameOrigin(create.objectId.toString(), actorUri)) {
+                    return;
+                }
                 const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-                const object = await create.getObject({ documentLoader: docLoader }).catch(() => null) || await create.getObject(ctx).catch(() => null);
+                const object = await loadWithFallback(
+                    () => create.getObject({ documentLoader: docLoader }),
+                    () => create.getObject(ctx),
+                );
                 if (!object) return;
 
-                const actorUri = create.actorId?.toString() || (object as any).attributionId?.toString();
-                if (!actorUri) return;
-
-                const actor = await create.getActor({ documentLoader: docLoader }).catch(() => null) || await create.getActor(ctx).catch(() => null);
-                await handleCreateActivity(dbService, object as any, actorUri, actor, create.id?.toString(), cacheFollowerActor);
+                const actor = await loadWithFallback(
+                    () => create.getActor({ documentLoader: docLoader }),
+                    () => create.getActor(ctx),
+                );
+                await handleCreateActivity(dbService, object as any, actorUri, actor, create.id?.toString(), cacheFollowerActor, localOrigins);
             } catch (e) {
                 console.error("❌ Error processing Create:", e);
             }
         })
         .on(Move, async (ctx, move) => {
             try {
+                const localOrigins = getLocalOrigins(ctx);
                 const oldActorUri = move.actorId?.toString();
                 const newActorUri = move.targetId?.toString();
 
                 if (!oldActorUri || !newActorUri) {
                     console.warn("⚠️ Received Move activity without actor or target ID.");
+                    return;
+                }
+                if (isLocalOrigin(oldActorUri, localOrigins) || isLocalOrigin(newActorUri, localOrigins)) {
+                    console.warn(`⛔ Ignoring inbound Move involving local actor: ${oldActorUri} -> ${newActorUri}`);
                     return;
                 }
 
@@ -592,22 +699,42 @@ export function createFedify(dbService: DatabaseService, config: ServerConfig) {
         })
         .on(Delete, async (ctx, del) => {
             try {
-                handleDeleteObject(dbService, del.objectId?.toString(), del.actorId?.toString());
+                const localOrigins = getLocalOrigins(ctx);
+                handleDeleteObject(dbService, del.objectId?.toString(), del.actorId?.toString(), localOrigins);
             } catch (e) {
                 console.error("❌ Error processing Delete:", e);
             }
         })
         .on(Update, async (ctx, update) => {
             try {
+                const localOrigins = getLocalOrigins(ctx);
+                const actorUri = update.actorId?.toString();
+                if (!actorUri) return;
+                if (
+                    isLocalOrigin(actorUri, localOrigins) ||
+                    isLocalOrigin(update.objectId?.toString(), localOrigins)
+                ) {
+                    console.warn(`⛔ Ignoring inbound Update claiming local actor or object: actor=${actorUri}`);
+                    return;
+                }
+                if (update.objectId && !sameOrigin(update.objectId.toString(), actorUri)) {
+                    return;
+                }
                 const docLoader = await getAuthenticatedLoader(ctx, getSiteHandle(dbService));
-                const object = await update.getObject({ documentLoader: docLoader }).catch(() => null) || await update.getObject(ctx).catch(() => null);
+                const object = await loadWithFallback(
+                    () => update.getObject({ documentLoader: docLoader }),
+                    () => update.getObject(ctx),
+                );
                 if (!object) return;
 
                 let author: any = null;
                 if (object instanceof Note || object instanceof Article || object instanceof Audio) {
-                    author = await update.getActor({ documentLoader: docLoader }).catch(() => null) || await update.getActor(ctx).catch(() => null);
+                    author = await loadWithFallback(
+                        () => update.getActor({ documentLoader: docLoader }),
+                        () => update.getActor(ctx),
+                    );
                 }
-                await handleUpdateObject(dbService, object, update.actorId?.toString(), author, cacheFollowerActor);
+                await handleUpdateObject(dbService, object, actorUri, author, cacheFollowerActor, localOrigins);
             } catch (e) {
                 console.error("❌ Error processing Update:", e);
             }
@@ -627,6 +754,26 @@ export function sameOrigin(a: string | null | undefined, b: string | null | unde
     } catch {
         return false;
     }
+}
+
+/**
+ * When an ActivityPub object carries explicit `attributedTo` IRIs, every one of
+ * them must match the verified activity actor. Prevents a sender on a shared
+ * server (or with a forged object payload) from attributing content to a
+ * different actor than the one that signed the activity.
+ */
+export function matchesActorAttribution(object: any, actorUri: string | null | undefined): boolean {
+    if (!object || !actorUri) return false;
+    const ids: string[] = [];
+    if (Array.isArray(object.attributionIds) && object.attributionIds.length > 0) {
+        for (const id of object.attributionIds) {
+            if (id) ids.push(id.toString());
+        }
+    } else if (object.attributionId) {
+        ids.push(object.attributionId.toString());
+    }
+    if (ids.length === 0) return true;
+    return ids.every((id) => id === actorUri);
 }
 
 /**
@@ -701,8 +848,12 @@ export function handleDeleteObject(
     dbService: DatabaseService,
     objectId: string | undefined,
     actorUri: string | undefined,
+    localOrigins?: string | Iterable<string>,
 ): void {
     if (!objectId) return;
+    if (localOrigins && (isLocalOrigin(actorUri, localOrigins) || isLocalOrigin(objectId, localOrigins))) {
+        return;
+    }
 
     // Account deletion: Delete(Actor) — the deleted object IS the actor.
     // Drop them as a follower everywhere (per-artist + the site actor).
@@ -733,21 +884,34 @@ export async function handleUpdateObject(
     updateActorId: string | undefined,
     author: any,
     cacheActor: (actor: any) => void,
+    localOrigins?: string | Iterable<string>,
 ): Promise<void> {
-    // Actor profile update (avatar/name/key change) → refresh the cached actor.
-    // This is the common case and what Mastodon sends on profile edits.
+    if (
+        localOrigins &&
+        (isLocalOrigin(updateActorId, localOrigins) || isLocalOrigin(object?.id?.toString(), localOrigins))
+    ) {
+        return;
+    }
+
+    // Actor profile update (avatar/name/key change) → refresh the cached actor,
+    // strictly only when the actor is updating its own profile.
     if (object instanceof Person || object instanceof Service) {
+        const targetId = object.id?.toString();
+        if (!updateActorId || !targetId || targetId !== updateActorId) return;
         cacheActor(object);
-        console.log(`🔄 Updated remote actor profile: ${object.id?.toString()}`);
+        console.log(`🔄 Updated remote actor profile: ${targetId}`);
         return;
     }
 
     // Content edit → refresh stored remote content we already hold, and only
-    // when the sender is on the object's own server.
+    // when the sender owns the object on the object's own server.
     if (object instanceof Note || object instanceof Article || object instanceof Audio) {
         const apId = object.id?.toString();
         if (!apId || !updateActorId || !sameOrigin(apId, updateActorId)) return;
-        if (!dbService.getRemoteContent(apId)) return;
+        if (!matchesActorAttribution(object, updateActorId)) return;
+        const existing = dbService.getRemoteContent(apId);
+        if (!existing) return;
+        if (existing.actor_uri && existing.actor_uri !== updateActorId) return;
         const row = await toRemoteContent(object, updateActorId, author);
         if (!row) return;
         dbService.upsertRemoteContent(row);
@@ -842,12 +1006,22 @@ export function handleAnnounceBoost(dbService: DatabaseService, objectUri: strin
  * federating instance we don't already know. Maps the object to our
  * `remote_content` schema and caches the author.
  */
-export async function handleAnnounceDiscovery(dbService: DatabaseService, object: InstanceType<typeof Note> | InstanceType<typeof Audio>, author: any): Promise<void> {
+export async function handleAnnounceDiscovery(
+    dbService: DatabaseService,
+    object: InstanceType<typeof Note> | InstanceType<typeof Audio>,
+    author: any,
+    localOrigins?: string | Iterable<string>,
+): Promise<void> {
     const authorUri = author?.id?.toString() || "";
+    const objectUri = object.id?.toString();
+    if (localOrigins && (isLocalOrigin(authorUri, localOrigins) || isLocalOrigin(objectUri, localOrigins))) {
+        return;
+    }
     // The author is whatever `attributedTo` claims: believe it only when the
     // object lives on the author's own server, or anyone can publish under
     // the name of an artist we follow.
-    if (!sameOrigin(object.id?.toString(), authorUri)) return;
+    if (!sameOrigin(objectUri, authorUri)) return;
+    if (!matchesActorAttribution(object, authorUri)) return;
     if (!acceptsFeedFrom(dbService, authorUri)) return;
 
     const row = await toRemoteContent(object, authorUri, author);
@@ -944,7 +1118,21 @@ export async function handleCreateActivity(
     actor: any,
     createId: string | undefined,
     cacheActor: (actor: any) => void,
+    localOrigins?: string | Iterable<string>,
 ): Promise<void> {
+    const objectId = object.id?.toString();
+    // Never accept inbound activities claiming a local actor or local object id.
+    if (
+        localOrigins &&
+        (isLocalOrigin(actorUri, localOrigins) ||
+            isLocalOrigin(objectId, localOrigins) ||
+            isLocalOrigin(createId, localOrigins))
+    ) {
+        return;
+    }
+    // Bind object identity to the verified activity actor.
+    if (!matchesActorAttribution(object, actorUri)) return;
+
     // 1. Reply handling: if this Create replies to one of OUR notes (or to an
     //    existing reply on one), store it as a thread reply instead of a feed item.
     const inReplyTo = (object as any).replyTargetId?.toString();
@@ -960,8 +1148,8 @@ export async function handleCreateActivity(
         }
 
         if (parentNote) {
-            const replyUri = object.id?.toString() || createId;
-            if (replyUri && sameOrigin(replyUri, actorUri)) {
+            const replyUri = objectId || createId;
+            if (replyUri && sameOrigin(replyUri, actorUri) && !(localOrigins && isLocalOrigin(replyUri, localOrigins))) {
                 if (actor) cacheActor(actor);
                 const content = (object as any).content?.toString() || (object as any).summary?.toString() || "";
                 dbService.addApReply(targetNoteId, replyUri, actorUri, content, object.published?.toString() || new Date().toISOString());
@@ -974,7 +1162,7 @@ export async function handleCreateActivity(
 
     // 2. Feed item handling (Post or Release/Track): the sender's own object,
     //    from an actor we follow or a known TuneCamp instance.
-    if (!sameOrigin(object.id?.toString(), actorUri) || !acceptsFeedFrom(dbService, actorUri)) return;
+    if (!sameOrigin(objectId, actorUri) || !acceptsFeedFrom(dbService, actorUri)) return;
     if (actor) cacheActor(actor);
 
     const row = await toRemoteContent(object, actorUri, actor);

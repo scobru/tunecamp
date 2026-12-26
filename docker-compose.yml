@@ -49,7 +49,7 @@ services:
       - TUNECAMP_MUSIC_DIR=/music
       - TUNECAMP_DB_PATH=/data/tunecamp.db
       - TUNECAMP_DOWNLOAD_DIR=${TUNECAMP_DOWNLOAD_DIR:-/data/downloads}
-      # Initial Admin credentials (change upon first login)
+      # Root admin credentials (always managed via TUNECAMP_ADMIN_PASS)
       - TUNECAMP_ADMIN_USER=${TUNECAMP_ADMIN_USER:-admin}
       - TUNECAMP_ADMIN_PASS=${TUNECAMP_ADMIN_PASS:-admin}
       # Network & Federation

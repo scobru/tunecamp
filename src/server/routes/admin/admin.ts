@@ -460,7 +460,7 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 		next();
 	};
 	const requireDriveIdle = (_req: AuthenticatedRequest, res: any, next: any) => {
-		if (taskManager.isRunning(DRIVE_TASK)) {
+		if (taskManager.isRunning(DRIVE_TASK) || driveFolder?.isSyncing?.()) {
 			return res.status(409).json({ error: "A Google Drive sync is running, try again when it ends" });
 		}
 		next();
@@ -1182,6 +1182,27 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 			}
 		},
 	);
+	/**
+	 * POST /api/admin/system/rotate-ap-keys
+	 * Replace the ActivityPub keys of the instance and all artists (Root Admin only)
+	 */
+	router.post(
+		"/system/rotate-ap-keys",
+		async (req: AuthenticatedRequest, res: any) => {
+			if (!req.isRootAdmin) {
+				return res
+					.status(403)
+					.json({ error: "Only root admin can rotate federation keys" });
+			}
+			try {
+				res.json(await apService.rotateActorKeys());
+			} catch (error) {
+				console.error("Error rotating AP keys:", error);
+				res.status(500).json({ error: "Failed to rotate federation keys" });
+			}
+		},
+	);
+
 
 	/**
 	 * POST /api/admin/system/rescan
@@ -1208,12 +1229,12 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 				console.log(`🔍 [Admin] Starting manual library scan: ${musicDir}`);
 				const result = await scanner.scanDirectory(
 					musicDir,
-					(processed, total) => {
+					(processed, total, message) => {
 						taskManager.updateProgress(
 							"library-rescan",
 							processed,
 							total,
-							`Scanning library: ${processed}/${total} files`,
+							message || `Scanning library: ${processed}/${total} files`,
 						);
 					},
 				);
@@ -2715,6 +2736,17 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 
 				if (!admin) {
 					return res.status(404).json({ error: "User not found" });
+				}
+
+				if (
+					admin.is_root ||
+					admin.id === 1 ||
+					authService.isRootAdmin(admin.username)
+				) {
+					return res.status(403).json({
+						error:
+							"Root admin password is managed via TUNECAMP_ADMIN_PASS environment variable and cannot be changed from the web interface.",
+					});
 				}
 
 				// Permission Check

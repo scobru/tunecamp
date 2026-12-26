@@ -36,7 +36,7 @@ export const AdminMaintenancePanel = () => {
     }, []);
 
     const handleRescan = async () => {
-        if (!await confirm("Trigger a full library rescan? This deep scan finds new files and updates existing metadata.")) return;
+        if (!await confirm("Trigger a full library rescan? This deep scan finds new files and refreshes metadata for local and Google Drive tracks.")) return;
         setIsRescanning(true);
         try {
             await API.triggerRescan();
@@ -105,7 +105,7 @@ export const AdminMaintenancePanel = () => {
                         className="btn btn-sm btn-outline btn-secondary tooltip tooltip-bottom"
                         onClick={handleRescan}
                         disabled={isRescanning}
-                        data-tip="Deep scan of the music directory to detect new files"
+                        data-tip="Deep scan of the music directory and linked Google Drive folders"
                     >
                         {isRescanning ? <Loader2 className="animate-spin" size={16} /> : <Zap size={16} />}
                         Rescan Library

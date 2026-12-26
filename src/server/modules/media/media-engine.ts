@@ -5,11 +5,53 @@ import { Readable } from "stream";
 import type { DatabaseService, Track } from "../../core/database.js";
 import type { StreamingService } from "../streaming/streaming.service.js";
 import { transcode, transcodeToFile, tryAcquireLiveSlot, releaseLiveSlot } from "./ffmpeg.js";
-import { NotFoundError, ServiceUnavailableError } from "../../common/errors.js";
+import { BadRequestError, NotFoundError, ServiceUnavailableError } from "../../common/errors.js";
 import { resolveSafePath } from "../../../utils/fileUtils.js";
 import { DRIVE_SERVICE } from "../storage/drive-constants.js";
 import type { GoogleDriveFolder } from "../storage/google-drive.js";
 import { audioContentType } from "../../../utils/audioUtils.js";
+
+/**
+ * Formats ffmpeg.ts supports as transcode targets. Anything outside this set
+ * (including path traversal payloads like `../../../../etc/passwd`) is rejected
+ * before touching the filesystem or cache path construction.
+ */
+export const ALLOWED_TRANSCODE_FORMATS = new Set([
+  "mp3",
+  "flac",
+  "ogg",
+  "wav",
+  "aac",
+  "opus",
+]);
+
+const RAW_FORMAT_ALIASES = new Set(["raw", "original"]);
+
+/**
+ * Validate and normalize an incoming `format` query parameter.
+ * Returns `{ raw: true }` for `raw`/`original`, `{ raw: false, format }` for
+ * an allowlisted target format, `{ raw: false }` when omitted, or throws
+ * `BadRequestError` for any unsupported or malformed value.
+ */
+export function normalizeRequestedFormat(format: unknown): { raw: boolean; format?: string } {
+  if (format === undefined || format === null || format === "") {
+    return { raw: false };
+  }
+  if (typeof format !== "string") {
+    throw new BadRequestError("Invalid audio format");
+  }
+  const normalized = format.trim().toLowerCase();
+  if (!normalized) {
+    return { raw: false };
+  }
+  if (RAW_FORMAT_ALIASES.has(normalized)) {
+    return { raw: true };
+  }
+  if (!ALLOWED_TRANSCODE_FORMATS.has(normalized)) {
+    throw new BadRequestError("Unsupported audio format");
+  }
+  return { raw: false, format: normalized };
+}
 
 export interface StreamOptions {
   trackId?: number;
@@ -209,12 +251,11 @@ export class MediaEngine {
     // audio/mpeg these fail with DEMUXER_ERROR_COULD_NOT_OPEN. ffmpeg reads
     // past the ID3 tag and decodes the real container.
     const directlyStreamable = new Set(["mp3", "ogg", "opus", "flac", "aac"]);
-    const rawRequested = options.format === 'raw' || options.format === 'original';
-    const requestedFormat = rawRequested ? undefined : options.format;
+    const { format: requestedFormat } = normalizeRequestedFormat(options.format);
     const targetFormat = requestedFormat ||
       ((isLosslessFallback || !directlyStreamable.has(sourceFormat)) ? "mp3" : sourceFormat);
 
-    const needsTranscode = options.seek! > 0 ||
+    const needsTranscode = (typeof options.seek === 'number' && Number.isFinite(options.seek) && options.seek > 0) ||
                            (targetFormat !== sourceFormat) || 
                            (options.bitrate && this.isBitrateReductionNeeded(track.bitrate, options.bitrate));
 
@@ -227,16 +268,20 @@ export class MediaEngine {
 
   private isBitrateReductionNeeded(sourceBitrate: number | null, targetBitrateStr: string): boolean {
     if (!sourceBitrate) return false;
-    const target = parseInt(targetBitrateStr);
-    return !isNaN(target) && (sourceBitrate / 1000) > target;
+    const target = parseInt(targetBitrateStr, 10);
+    return Number.isFinite(target) && target > 0 && (sourceBitrate / 1000) > target;
   }
 
   private async streamTranscoded(trackPath: string, format: string, options: StreamOptions): Promise<StreamResult> {
-    const bitrate = options.bitrate ? parseInt(options.bitrate) : undefined;
+    if (!ALLOWED_TRANSCODE_FORMATS.has(format)) {
+      throw new BadRequestError("Unsupported audio format");
+    }
+    const parsedBitrate = options.bitrate ? parseInt(options.bitrate, 10) : NaN;
+    const bitrate = Number.isFinite(parsedBitrate) && parsedBitrate > 0 ? parsedBitrate : undefined;
     const contentType = audioContentType(format);
 
     // Seek requests are transient and would explode the cache key space — transcode live, don't cache.
-    if (options.seek && options.seek > 0) {
+    if (typeof options.seek === 'number' && Number.isFinite(options.seek) && options.seek > 0) {
       return this.liveTranscode(trackPath, format, bitrate, options.seek, contentType);
     }
 
@@ -246,9 +291,12 @@ export class MediaEngine {
     // (Range-capable, no ffmpeg). This is the steady state for popular tracks.
     try {
       if (await fs.pathExists(cacheFile)) {
-        return this.serveLocalFile(cacheFile, options.range, this.opts.transcodeCacheDir, this.opts.xaccelCachePrefix, contentType);
+        return await this.serveLocalFile(cacheFile, options.range, this.opts.transcodeCacheDir, this.opts.xaccelCachePrefix, contentType);
       }
-    } catch { /* fall through to live streaming */ }
+    } catch (err) {
+      if (err instanceof BadRequestError) throw err;
+      /* fall through to live streaming */
+    }
 
     // Cache miss: stream live immediately for instant first-byte, and populate the
     // cache in the background so the NEXT play is a file read. We deliberately do
@@ -302,8 +350,15 @@ export class MediaEngine {
   }
 
   private transcodeCacheFile(trackPath: string, format: string, bitrate?: number): string {
+    if (!ALLOWED_TRANSCODE_FORMATS.has(format)) {
+      throw new BadRequestError("Unsupported audio format");
+    }
     const key = crypto.createHash('sha1').update(`${trackPath}|${format}|${bitrate ?? ''}`).digest('hex');
-    return path.join(this.opts.transcodeCacheDir, `${key}.${format}`);
+    const safe = resolveSafePath(this.opts.transcodeCacheDir, `${key}.${format}`);
+    if (!safe) {
+      throw new BadRequestError("Invalid transcode cache path");
+    }
+    return safe;
   }
 
   private async produceTranscode(trackPath: string, cacheFile: string, format: string, bitrate?: number): Promise<void> {
@@ -347,27 +402,39 @@ export class MediaEngine {
     xaccelPrefix: string,
     contentTypeOverride?: string
   ): Promise<StreamResult> {
-    const ext = path.extname(absPath).toLowerCase();
+    // Defense in depth: unconditionally verify the target stays strictly within baseDir
+    // before touching nginx X-Accel-Redirect, stat, or createReadStream.
+    const resolvedBase = path.resolve(baseDir);
+    const resolvedPath = path.resolve(absPath);
+    const rel = path.relative(resolvedBase, resolvedPath);
+    if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+      throw new BadRequestError("Invalid file path");
+    }
+
+    const ext = path.extname(resolvedPath).toLowerCase();
     const contentType = contentTypeOverride || audioContentType(ext);
 
     // X-Accel offload: hand the file to nginx, which serves bytes + Range itself.
     // No read stream is opened and no stat is needed — Node leaves the data path.
     if (this.opts.xaccelRedirect) {
-      const uri = this.toXAccelUri(absPath, baseDir, xaccelPrefix);
-      if (uri) {
-        return { xAccelRedirect: uri, contentType, statusCode: 200 };
+      const uri = this.toXAccelUri(resolvedPath, resolvedBase, xaccelPrefix);
+      if (!uri) {
+        throw new BadRequestError("Invalid file path");
       }
-      // Path escaped the served base (shouldn't happen) — fall through to piping.
+      return { xAccelRedirect: uri, contentType, statusCode: 200 };
     }
 
-    const stat = await fs.stat(absPath);
+    const stat = await fs.stat(resolvedPath);
+    if (typeof stat.isFile === "function" && !stat.isFile()) {
+      throw new NotFoundError("Audio source not found");
+    }
     if (range) {
       const parts = range.replace(/bytes=/, "").split("-");
       const start = parseInt(parts[0], 10);
       const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1;
 
       return {
-        stream: fs.createReadStream(absPath, { start, end }),
+        stream: fs.createReadStream(resolvedPath, { start, end }),
         contentType,
         contentLength: end - start + 1,
         contentRange: `bytes ${start}-${end}/${stat.size}`,
@@ -375,7 +442,7 @@ export class MediaEngine {
       };
     }
     return {
-      stream: fs.createReadStream(absPath),
+      stream: fs.createReadStream(resolvedPath),
       contentType,
       contentLength: stat.size,
       statusCode: 200

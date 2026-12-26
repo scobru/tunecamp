@@ -144,6 +144,36 @@ export class ActivityPubService {
     }
 
     /**
+     * Replace the signing keys of the instance actor and of every artist that has one, for
+     * when they may have leaked, then tell followers so remote servers drop the old keys.
+     */
+    public async rotateActorKeys(): Promise<{ rotated: number }> {
+        const ids = this.db.getArtists(VisibilityProfile.ALL_ACCESS)
+            .filter(a => a.id === SITE_ACTOR_ID || a.public_key)
+            .map(a => a.id);
+
+        for (const id of ids) {
+            const { publicKey, privateKey } = await this.generateKeyPair();
+            if (id === SITE_ACTOR_ID) {
+                // The actor document is served from the settings, deliveries are signed with the row
+                this.db.setSetting("site_public_key", publicKey);
+                this.db.setSetting("site_private_key", privateKey);
+            }
+            this.db.updateArtistKeys(id, publicKey, privateKey);
+        }
+
+        // Not awaited: slow remote inboxes must not hold the request, the new keys are already live
+        void (async () => {
+            for (const id of ids) {
+                await this.broadcastActorUpdate(id)
+                    .catch(e => console.error(`[AP] Key rotation announcement failed for artist ${id}:`, e));
+            }
+        })();
+
+        return { rotated: ids.length };
+    }
+
+    /**
      * Follow a remote ActivityPub Actor (Site or Person)
      */
     public async followRemoteActor(actorUri: string, followerHandle: string = getSiteHandle(this.db)) {

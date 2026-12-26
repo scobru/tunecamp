@@ -183,6 +183,7 @@ export class MaintenanceRepository {
             WHERE (t.artist_id IS NULL OR t.artist_id = 0)
               AND (t.artist_name IS NULL OR t.artist_name = '')
               AND (t.album_id IS NULL OR t.album_id = 0)
+              AND t.service IS NOT 'google-drive'
               AND t.title IS NOT NULL AND TRIM(t.title) != ''
         `).all() as BareTrack[];
     }

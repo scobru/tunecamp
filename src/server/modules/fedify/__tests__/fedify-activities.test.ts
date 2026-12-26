@@ -138,4 +138,31 @@ describe('handleUpdateObject', () => {
         await handleUpdateObject(db, note, 'https://m.test/users/bob', null, jest.fn());
         expect(db.upsertRemoteContent).not.toHaveBeenCalled();
     });
+
+    test('a Person update for a different actor on the same server is ignored', async () => {
+        const db = makeDb();
+        const cacheActor = jest.fn();
+        const victim = new Person({ id: uri('https://m.test/users/victim'), name: 'Spoofed' });
+        await handleUpdateObject(db, victim, 'https://m.test/users/mallory', null, cacheActor);
+        expect(cacheActor).not.toHaveBeenCalled();
+    });
+
+    test('a Note update from another actor on the same server is ignored', async () => {
+        const db = makeDb();
+        db.getRemoteContent.mockReturnValue({ ap_id: 'https://m.test/notes/1', actor_uri: 'https://m.test/users/bob' });
+        const note = new Note({ id: uri('https://m.test/notes/1'), content: 'hijacked' });
+        await handleUpdateObject(db, note, 'https://m.test/users/mallory', null, jest.fn());
+        expect(db.upsertRemoteContent).not.toHaveBeenCalled();
+    });
+
+    test('local-origin Delete and Update activities are ignored', async () => {
+        const db = makeDb();
+        handleDeleteObject(db, 'https://site.test/api/ap/note/reply/1', 'https://site.test/users/sudo-records', ['https://site.test']);
+        expect(db.deleteApReply).not.toHaveBeenCalled();
+        expect(db.deleteRemoteContent).not.toHaveBeenCalled();
+
+        const note = new Note({ id: uri('https://site.test/notes/1'), content: 'spoof' });
+        await handleUpdateObject(db, note, 'https://site.test/users/sudo-records', null, jest.fn(), ['https://site.test']);
+        expect(db.upsertRemoteContent).not.toHaveBeenCalled();
+    });
 });

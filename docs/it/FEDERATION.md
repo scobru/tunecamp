@@ -88,14 +88,19 @@ I server remoti (es. Mastodon) memorizzano la chiave pubblica di un attore la pr
 
 Per risolvere questo problema, vai in **Admin → Identity → scheda dell'artista → "Refresh federation"** (`POST /api/admin/artists/:id/refresh-identity`). Questo assicura che l'artista possieda una coppia di chiavi RSA valida e trasmette una richiesta `Update(Person)` firmata ai follower e al relay, forzando i nodi remoti a scaricare nuovamente il descrittore dell'attore aggiornando la chiave memorizzata. L'azione è idempotente e sicura da rieseguire.
 
+### Sostituire chiavi che potrebbero essere trapelate
+
+**Admin → Federation → Federation Signing Keys → "Rotate all keys"** (disponibile anche in **Social → Identity → Site Actor → "Rotate all keys"** quando Social è attivo; `POST /api/admin/system/rotate-ap-keys`, solo root admin) genera nuove coppie di chiavi per l'attore dell'istanza e per ogni artista, poi trasmette un `Update` firmato ai follower. Follower e post restano. Un server remoto che conserva ancora la vecchia chiave può rifiutare gli invii finché non scarica quella nuova; se il problema persiste, riesegui "Refresh federation" per quell'artista. I vecchi backup contengono ancora le vecchie chiavi.
+
 ---
 
 ## Cosa accetta l'inbox
 
-Fedify verifica la firma HTTP di ogni attività in arrivo e che la chiave appartenga all'attore dell'attività. La firma prova chi l'ha inviata, non chi ha scritto l'oggetto contenuto, quindi l'inbox aggiunge regole proprie (`src/server/modules/fedify/fedify.ts`):
+Fedify verifica la firma HTTP di ogni attività in arrivo e che la chiave appartenga all'attore dell'attività. La firma prova chi l'ha inviata, non chi ha scritto l'oggetto contenuto, quindi l'inbox aggiunge regole proprie (`src/server/modules/fedify/inbox-guard.ts`, `src/server/modules/fedify/fedify.ts`):
 
-- **Stesso server.** Un `Create`, un `Update`, una risposta o una release annunciata vengono attribuiti a un autore solo se l'id dell'oggetto sta sul server di quell'autore. Una nota ospitata su un server e attribuita a un account di un altro viene scartata.
-- **Contenuti solo da chi segui.** Post e release vengono salvati solo da attori seguiti da qualcuno qui, o da istanze TuneCamp conosciute (`federated_instances`). Un `Update` aggiorna solo contenuti già salvati.
+- **Solo attori remoti.** Le richieste in ingresso a `POST /inbox` e `POST /users/:handle/inbox` firmate con un `keyId` appartenente all'host locale vengono rifiutate (`403`) prima di raggiungere Fedify, i loader outbound bloccano il `publicUrl` locale e ogni listener dell'inbox scarta le attività che dichiarano un attore o un id oggetto locale.
+- **Stesso server e corrispondenza dell'autore.** Un `Create`, un `Update`, una risposta o una release annunciata vengono attribuiti a un autore solo se l'id dell'oggetto sta sul server di quell'autore e l'eventuale `attributedTo` corrisponde all'attore verificato dell'attività. Una nota attribuita a un altro account viene scartata.
+- **Contenuti solo da chi segui.** Post e release vengono salvati solo da attori seguiti da qualcuno qui, o da istanze TuneCamp conosciute (`federated_instances`). Un `Update` aggiorna solo il profilo del mittente stesso o contenuti già salvati sotto quell'attore.
 - **Cancella solo ciò che hai scritto.** Un `Delete` rimuove una risposta o un contenuto in cache solo se chi lo invia è l'autore salvato. La cancellazione di un attore lo rimuove come follower ovunque.
 - **Move** viene applicato solo se il nuovo account elenca quello vecchio tra i suoi alias (`alsoKnownAs`).
 

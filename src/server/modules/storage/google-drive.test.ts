@@ -3,10 +3,25 @@ import crypto from "crypto";
 import { PassThrough, Readable } from "stream";
 import axios from "axios";
 import { createDatabase } from "../../core/database.js";
-import { Scanner } from "../catalog/scanner.js";
-import { MediaEngine, sendStreamResult } from "../media/media-engine.js";
-import { GoogleDriveFolder, parseFolderId } from "./google-drive.js";
 import { VisibilityProfile } from "../../common/visibility.js";
+
+/** Per-file metadata returned by the mocked `parseStream`, keyed by Drive file id. */
+let fileTags: Record<string, { common?: Record<string, any>; format?: Record<string, any> }> = {};
+
+jest.unstable_mockModule("music-metadata", () => ({
+	parseFile: async () => ({ common: {}, format: {} }),
+	parseStream: async (stream: Readable) => {
+		const chunks: Buffer[] = [];
+		for await (const chunk of stream) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+		const id = Buffer.concat(chunks).toString("utf8");
+		const tags = fileTags[id];
+		return { common: tags?.common ?? {}, format: tags?.format ?? {} };
+	},
+}));
+
+const { Scanner } = await import("../catalog/scanner.js");
+const { MediaEngine, sendStreamResult } = await import("../media/media-engine.js");
+const { GoogleDriveFolder, parseFolderId } = await import("./google-drive.js");
 
 const FOLDER = "root-folder-id";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -20,7 +35,7 @@ const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`),
 
 describe("GoogleDriveFolder", () => {
 	let db: any;
-	let drive: GoogleDriveFolder;
+	let drive: InstanceType<typeof GoogleDriveFolder>;
 	/** Folder id -> children, as the Drive API would list them. */
 	let tree: Record<string, any[]>;
 	let mediaRequests: any[];
@@ -32,6 +47,7 @@ describe("GoogleDriveFolder", () => {
 		db = createDatabase(":memory:");
 		drive = new GoogleDriveFolder(db);
 		mediaRequests = [];
+		fileTags = {};
 		tree = {
 			[FOLDER]: [
 				{ id: "album-folder-1", name: "First Album", mimeType: FOLDER_MIME },
@@ -47,9 +63,9 @@ describe("GoogleDriveFolder", () => {
 			if (config.params.alt === "media") {
 				mediaRequests.push({ id, range: config.headers.Range });
 				return {
-					data: Readable.from([Buffer.from("audio")]),
+					data: Readable.from([Buffer.from(id)]),
 					status: config.headers.Range ? 206 : 200,
-					headers: { "content-length": "5", "content-range": config.headers.Range && "bytes 0-4/5" },
+					headers: { "content-length": String(id.length), "content-range": config.headers.Range && "bytes 0-4/5" },
 				};
 			}
 			if (!tree[id]) throw httpError(404);
@@ -80,34 +96,81 @@ describe("GoogleDriveFolder", () => {
 		expect(JSON.stringify(drive.getStatus())).not.toContain("PRIVATE KEY");
 	});
 
-	it("imports audio from subfolders into private albums, once", async () => {
-		expect(await drive.sync()).toEqual({ added: 2, removed: 0, failed: 0 });
-		expect(await drive.sync()).toEqual({ added: 0, removed: 0, failed: 0 });
+	it("imports untagged audio without creating folder-named albums, once", async () => {
+		expect(await drive.sync()).toEqual({ added: 2, updated: 0, removed: 0, failed: 0 });
+		expect(await drive.sync()).toEqual({ added: 0, updated: 0, removed: 0, failed: 0 });
 
-		expect(tracks().map((t) => [t.title, t.format, t.file_path])).toEqual([["Loose", "mp3", null], ["Nested", "flac", null]]);
-		const albums = db.db.prepare("SELECT title, visibility FROM albums WHERE slug LIKE 'gdrive-%' ORDER BY title").all();
-		expect(albums).toEqual([
-			{ title: "First Album", visibility: "private" },
-			{ title: "My Music", visibility: "private" },
+		expect(tracks().map((t) => [t.title, t.format, t.file_path, t.album_id])).toEqual([
+			["Loose", "mp3", null, null],
+			["Nested", "flac", null, null],
 		]);
+		const albums = db.db.prepare("SELECT title, visibility FROM albums WHERE slug LIKE 'gdrive-%' ORDER BY title").all();
+		expect(albums).toEqual([]);
 	});
 
-	it("drops tracks removed from the folder, with their empty album", async () => {
+	it("creates private albums only from metadata tags, keyed by artist and album title", async () => {
+		tree[FOLDER].push({ id: "album-folder-2", name: "CHICAGO JAZZ", mimeType: FOLDER_MIME });
+		tree["album-folder-2"] = [
+			{ id: "file-same-album", name: "Track 2.mp3", mimeType: "audio/mpeg", size: "10" },
+			{ id: "file-other-artist", name: "Other.mp3", mimeType: "audio/mpeg", size: "10" },
+		];
+		fileTags = {
+			"file-nested": { common: { title: "Xtal", artist: "Aphex Twin", album: "Selected Ambient Works", year: 1992, genre: ["Ambient"], track: { no: 1 } }, format: { duration: 291 } },
+			"file-same-album": { common: { title: "Tha", artist: "Aphex Twin", album: "Selected Ambient Works", year: 1992, track: { no: 2 } } },
+			"file-other-artist": { common: { title: "Homonym", artist: "Another Artist", album: "Selected Ambient Works" } },
+			"file-loose": { common: { title: "No Album", artist: "Abstructure", album: "null" } },
+		};
+
+		// A public release with the same title must never absorb Drive tracks.
+		const publicArtistId = db.createArtist("Aphex Twin", undefined, undefined, undefined, undefined, undefined, "public");
+		const publicReleaseId = db.createAlbum({
+			title: "Selected Ambient Works",
+			slug: "selected-ambient-works",
+			artist_id: publicArtistId,
+			owner_id: db.getPrimaryAdminId(),
+			is_public: true,
+			visibility: "public",
+			is_release: true,
+			status: "released",
+			type: "album",
+		});
+
+		expect(await drive.sync()).toEqual({ added: 4, updated: 0, removed: 0, failed: 0 });
+
+		const driveAlbums = db.db.prepare("SELECT id, title, slug, visibility, is_release FROM albums WHERE slug LIKE 'gdrive-%' ORDER BY id").all() as any[];
+		expect(driveAlbums).toHaveLength(2);
+		expect(driveAlbums.every((a) => a.visibility === "private" && a.is_release === 0)).toBe(true);
+		expect(driveAlbums.every((a) => a.id !== publicReleaseId)).toBe(true);
+
+		const byTitle = new Map(tracks().map((t) => [t.title, t]));
+		// Same artist + album across two different Drive folders share one private Drive album.
+		expect(byTitle.get("Xtal").album_id).toBe(byTitle.get("Tha").album_id);
+		expect(byTitle.get("Xtal").album_id).not.toBe(publicReleaseId);
+		// Different artist with the same album title gets a separate album.
+		expect(byTitle.get("Homonym").album_id).not.toBe(byTitle.get("Xtal").album_id);
+		// "null" album tag is treated as missing -> standalone track.
+		expect(byTitle.get("No Album").album_id).toBeNull();
+	});
+
+	it("drops tracks removed from the folder, with their empty metadata album", async () => {
+		fileTags = {
+			"file-nested": { common: { title: "Nested", artist: "Artist A", album: "Tagged Album" } },
+		};
 		await drive.sync();
+		expect(db.db.prepare("SELECT COUNT(*) AS n FROM albums WHERE title = 'Tagged Album'").get().n).toBe(1);
 		tree["album-folder-1"] = [];
-		expect(await drive.sync()).toEqual({ added: 0, removed: 1, failed: 0 });
+		expect(await drive.sync()).toEqual({ added: 0, updated: 0, removed: 1, failed: 0 });
 		expect(tracks().map((t) => t.title)).toEqual(["Loose"]);
-		expect(db.db.prepare("SELECT COUNT(*) AS n FROM albums WHERE title = 'First Album'").get().n).toBe(0);
+		expect(db.db.prepare("SELECT COUNT(*) AS n FROM albums WHERE title = 'Tagged Album'").get().n).toBe(0);
 	});
 
 	it("does not bring back a track the owner deleted, until its folder is linked again", async () => {
 		await drive.sync();
 		db.deleteTracksBatch(tracks().map((t) => t.id));
-		expect(await drive.sync()).toEqual({ added: 0, removed: 0, failed: 0 });
+		expect(await drive.sync()).toEqual({ added: 0, updated: 0, removed: 0, failed: 0 });
 		tree[FOLDER].push({ id: "file-new", name: "New.mp3", mimeType: "audio/mpeg", size: "10" });
 		await drive.sync();
 		expect(tracks().map((t) => t.title)).toEqual(["New"]);
-		expect(db.db.prepare("SELECT COUNT(*) AS n FROM albums WHERE title = 'First Album'").get().n).toBe(0);
 
 		drive.disconnect();
 		await drive.connect(FOLDER, KEY);
@@ -128,9 +191,156 @@ describe("GoogleDriveFolder", () => {
 			if (config.params.alt === "media") throw httpError(500);
 			return impl(url, config);
 		});
-		expect(await drive.sync()).toEqual({ added: 0, removed: 0, failed: 2 });
+		expect(await drive.sync()).toEqual({ added: 0, updated: 0, removed: 0, failed: 2 });
 		get.mockImplementation(impl);
 		expect((await drive.sync()).added).toBe(2);
+	});
+
+	describe("rescan", () => {
+		it("fixes legacy folder-named albums in place without losing Drive or custom playlists", async () => {
+			tree[FOLDER] = [{ id: "acid-folder", name: "ACID HOUSE", mimeType: FOLDER_MIME }];
+			tree["acid-folder"] = [
+				{ id: "file-untagged", name: "Raw Acid.mp3", mimeType: "audio/mpeg", size: "10" },
+				{ id: "file-tagged", name: "Tagged Acid.mp3", mimeType: "audio/mpeg", size: "10" },
+			];
+			fileTags = {
+				"file-untagged": { common: { title: "Raw Acid", artist: "Abstructure" } },
+				"file-tagged": { common: { title: "Tagged Acid", artist: "Phuture", album: "Acid Tracks", year: 1987, genre: ["Acid House"] } },
+			};
+
+			await drive.sync();
+
+			// Simulate legacy state (pre-8.7.0): both tracks point to a folder-named `gdrive-` album
+			// owned by Abstructure, and are also inside a user-created custom playlist.
+			const abstructureId = db.getArtistByName("Abstructure").id;
+			const legacyAlbumId = db.createAlbum({
+				title: "ACID HOUSE",
+				slug: "gdrive-acid-folder-acid-house",
+				artist_id: abstructureId,
+				album_artist: "Abstructure",
+				owner_id: db.getPrimaryAdminId(),
+				is_public: false,
+				visibility: "private",
+				is_release: false,
+				status: "draft",
+				type: "album",
+			});
+			const beforeTracks = tracks();
+			const rawTrackBefore = beforeTracks.find((t) => t.title === "Raw Acid");
+			const taggedTrackBefore = beforeTracks.find((t) => t.title === "Tagged Acid");
+			db.updateTrack(rawTrackBefore.id, { album_id: legacyAlbumId, genre: "Manually Tagged" });
+			db.updateTrack(taggedTrackBefore.id, { album_id: legacyAlbumId });
+			// Delete the newly-created metadata album so both tracks only live in legacyAlbumId.
+			db.db.prepare("DELETE FROM albums WHERE slug LIKE 'gdrive-tag-%'").run();
+
+			const customPlaylistId = db.createPlaylist("My Set", "admin");
+			db.addTrackToPlaylist(customPlaylistId, rawTrackBefore.id);
+			db.addTrackToPlaylist(customPlaylistId, taggedTrackBefore.id);
+
+			const result = await drive.sync(undefined, { rescan: true });
+			expect(result).toEqual({ added: 0, updated: 2, removed: 0, failed: 0 });
+
+			// Same row ids preserved -> playlists keep all tracks.
+			const rawAfter = db.getTrack(rawTrackBefore.id);
+			const taggedAfter = db.getTrack(taggedTrackBefore.id);
+			expect(rawAfter.album_id).toBeNull();
+			// Manual metadata on an untagged field is not wiped by rescan.
+			expect(rawAfter.genre).toBe("Manually Tagged");
+			expect(taggedAfter.album_title).toBe("Acid Tracks");
+			expect(taggedAfter.year).toBe(1987);
+
+			// Legacy folder-named album is gone.
+			expect(db.getAlbum(legacyAlbumId)).toBeUndefined();
+
+			// Both the Drive folder playlist and custom playlist are intact.
+			const drivePlaylist = (db.getPlaylists("admin", VisibilityProfile.ALL_ACCESS) as any[]).find((p) => p.name === "ACID HOUSE");
+			expect(drivePlaylist).toBeDefined();
+			expect(db.getPlaylistTracks(drivePlaylist.id).map((t: any) => t.id).sort()).toEqual([rawTrackBefore.id, taggedTrackBefore.id].sort());
+			expect(db.getPlaylistTracks(customPlaylistId).map((t: any) => t.id)).toEqual([rawTrackBefore.id, taggedTrackBefore.id]);
+		});
+
+		it("keeps deleted Drive tracks out and preserves release or manual album assignments during rescan", async () => {
+			fileTags = {
+				"file-loose": { common: { title: "Loose", artist: "Artist A" } },
+				"file-nested": { common: { title: "Nested", artist: "Artist B" } },
+			};
+			await drive.sync();
+
+			const loose = tracks().find((t) => t.title === "Loose");
+			const nested = tracks().find((t) => t.title === "Nested");
+
+			// Owner deletes "Nested" and manually moves "Loose" into a custom non-gdrive album.
+			db.deleteTracksBatch([nested.id]);
+			const manualAlbumId = db.createAlbum({
+				title: "Curated Compilation",
+				slug: "curated-compilation",
+				artist_id: loose.artist_id,
+				owner_id: db.getPrimaryAdminId(),
+				is_public: false,
+				visibility: "private",
+				is_release: false,
+				status: "draft",
+				type: "album",
+			});
+			db.updateTrack(loose.id, { album_id: manualAlbumId });
+
+			// Even if the file on Drive now has an album tag, the manual album stays, and deleted track stays out.
+			fileTags["file-loose"] = { common: { title: "Loose (Remaster)", artist: "Artist A", album: "Drive Tag Album" } };
+			expect(await drive.sync(undefined, { rescan: true })).toEqual({ added: 0, updated: 1, removed: 0, failed: 0 });
+
+			expect(tracks()).toHaveLength(1);
+			expect(db.getTrack(loose.id).album_id).toBe(manualAlbumId);
+			expect(db.getTrack(loose.id).title).toBe("Loose (Remaster)");
+		});
+
+		it("runs during Scanner.scanDirectory and reports progress", async () => {
+			fileTags = {
+				"file-nested": { common: { title: "Nested", artist: "Artist A", album: "Real Album" } },
+			};
+			await drive.sync();
+			// Assign an old folder-named album to verify Scanner.scanDirectory repairs it.
+			const legacyAlbumId = db.createAlbum({
+				title: "First Album",
+				slug: "gdrive-album-folder-1-first-album",
+				artist_id: db.getArtistByName("Artist A").id,
+				owner_id: db.getPrimaryAdminId(),
+				is_public: false,
+				visibility: "private",
+				is_release: false,
+				status: "draft",
+				type: "album",
+			});
+			const nestedBefore = tracks().find((t) => t.title === "Nested");
+			db.updateTrack(nestedBefore.id, { album_id: legacyAlbumId });
+			db.db.prepare("DELETE FROM albums WHERE slug LIKE 'gdrive-tag-%'").run();
+
+			const scanner = new Scanner(db, { pathExists: async () => false, readdir: async () => [] } as any, undefined, drive);
+			const messages: (string | undefined)[] = [];
+			const scanResult = await scanner.scanDirectory("/nonexistent-music-dir", (_done, _total, msg) => messages.push(msg));
+
+			expect(scanResult.failed).toEqual([]);
+			expect(scanResult.successful).toHaveLength(2);
+			expect(messages.some((m) => m?.includes("Google Drive"))).toBe(true);
+			expect(db.getTrack(nestedBefore.id).album_title).toBe("Real Album");
+			expect(db.getAlbum(legacyAlbumId)).toBeUndefined();
+		});
+
+		it("rejects overlapping syncs", async () => {
+			let release!: () => void;
+			const gate = new Promise<void>((r) => { release = r; });
+			const impl = get.getMockImplementation();
+			get.mockImplementation(async (url: string, config: any) => {
+				if (config.params.alt === "media") await gate;
+				return impl(url, config);
+			});
+
+			const first = drive.sync();
+			expect(drive.isSyncing()).toBe(true);
+			await expect(drive.sync()).rejects.toThrow("already running");
+			release();
+			await first;
+			expect(drive.isSyncing()).toBe(false);
+		});
 	});
 
 	describe("playlists", () => {
@@ -219,11 +429,11 @@ describe("GoogleDriveFolder", () => {
 			await drive.connect("second-root-id");
 			await drive.connect("second-root-id");
 			expect(drive.getStatus().folders.map((f) => f.id)).toEqual([FOLDER, "second-root-id"]);
-			expect(await drive.sync()).toEqual({ added: 3, removed: 0, failed: 0 });
+			expect(await drive.sync()).toEqual({ added: 3, updated: 0, removed: 0, failed: 0 });
 			expect(playlistNames()).toEqual(["First Album", "Techno"]);
 
 			drive.removeFolder("second-root-id");
-			expect(await drive.sync()).toEqual({ added: 0, removed: 1, failed: 0 });
+			expect(await drive.sync()).toEqual({ added: 0, updated: 0, removed: 1, failed: 0 });
 			expect(playlistNames()).toEqual(["First Album"]);
 			expect(() => drive.removeFolder(FOLDER)).toThrow("only linked folder");
 		});
@@ -231,9 +441,9 @@ describe("GoogleDriveFolder", () => {
 		it("imports a file once when a linked folder is inside another", async () => {
 			await drive.connect("album-folder-1");
 			expect(drive.getStatus().folders).toHaveLength(2);
-			expect(await drive.sync()).toEqual({ added: 2, removed: 0, failed: 0 });
+			expect(await drive.sync()).toEqual({ added: 2, updated: 0, removed: 0, failed: 0 });
 			drive.removeFolder("album-folder-1");
-			expect(await drive.sync()).toEqual({ added: 0, removed: 0, failed: 0 });
+			expect(await drive.sync()).toEqual({ added: 0, updated: 0, removed: 0, failed: 0 });
 		});
 
 		it("names the folder it cannot read, and removes nothing", async () => {
@@ -271,7 +481,7 @@ describe("GoogleDriveFolder", () => {
 		mediaRequests.length = 0;
 		const engine = new MediaEngine(db, "/music", undefined, {}, drive);
 		const result = await engine.getStream({ trackId: tracks()[1].id, range: "bytes=0-4" });
-		expect(result).toMatchObject({ contentType: "audio/flac", contentLength: 5, contentRange: "bytes 0-4/5", statusCode: 206 });
+		expect(result).toMatchObject({ contentType: "audio/flac", contentLength: "file-nested".length, contentRange: "bytes 0-4/5", statusCode: 206 });
 		expect(mediaRequests).toEqual([{ id: "file-nested", range: "bytes=0-4" }]);
 	});
 

@@ -244,6 +244,31 @@ describe('ActivityPubService', () => {
     }, 15000);
   });
 
+  describe('rotateActorKeys', () => {
+    it('replaces artist and site keys, keeping the site settings and row in step', async () => {
+      mockDb.getArtists = jest.fn().mockReturnValue([
+        { id: -1, slug: 'site' },
+        { id: 1, slug: 'a', public_key: 'old' },
+        { id: 2, slug: 'no-actor' },
+      ] as any);
+      mockDb.updateArtistKeys = jest.fn() as any;
+      mockDb.setSetting = jest.fn() as any;
+      jest.spyOn(service as any, 'generateKeyPair')
+        .mockResolvedValueOnce({ publicKey: 'site-pub', privateKey: 'site-priv' })
+        .mockResolvedValueOnce({ publicKey: 'a-pub', privateKey: 'a-priv' });
+      const broadcast = jest.spyOn(service, 'broadcastActorUpdate').mockResolvedValue({ inboxes: 0 });
+
+      await expect(service.rotateActorKeys()).resolves.toEqual({ rotated: 2 });
+      await new Promise(resolve => setImmediate(resolve));
+
+      expect((mockDb.updateArtistKeys as jest.Mock).mock.calls)
+        .toEqual([[-1, 'site-pub', 'site-priv'], [1, 'a-pub', 'a-priv']]);
+      expect(mockDb.setSetting).toHaveBeenCalledWith('site_public_key', 'site-pub');
+      expect(mockDb.setSetting).toHaveBeenCalledWith('site_private_key', 'site-priv');
+      expect(broadcast.mock.calls).toEqual([[-1], [1]]);
+    });
+  });
+
   describe('generateWebFinger', () => {
     it('returns null when resource does not match an artist or the site handle', () => {
       mockDb.getArtistBySlug = jest.fn().mockReturnValue(undefined as any);

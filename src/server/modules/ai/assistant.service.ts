@@ -1340,12 +1340,12 @@ export class AssistantService {
                             await this.deps.maintenanceService.runStartupRepairs();
                             const result = await this.deps.scannerService.scanDirectory(
                                 this.deps.musicDir,
-                                (processed, total) => {
+                                (processed, total, message) => {
                                     taskManager.updateProgress(
                                         "library-rescan",
                                         processed,
                                         total,
-                                        `Scanning library: ${processed}/${total} files`
+                                        message || `Scanning library: ${processed}/${total} files`
                                     );
                                 }
                             );

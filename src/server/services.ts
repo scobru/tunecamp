@@ -87,7 +87,7 @@ export async function bootstrapServices(
 		const adminUser = config.adminUser || "admin";
 		if (await authService.isDefaultPassword(adminUser)) {
 			warnings.push(
-				`Admin account '${adminUser}' is still using a default/weak password. Change it now (or set TUNECAMP_ADMIN_PASS).`,
+				`Admin account '${adminUser}' is still using a default/weak password. Set TUNECAMP_ADMIN_PASS in your environment and restart.`,
 			);
 		}
 		// No CORS warning here on purpose. An unset TUNECAMP_CORS_ORIGINS makes
@@ -218,12 +218,12 @@ export async function bootstrapServices(
 						);
 						const result = await scanner.scanDirectory(
 							config.musicDir,
-							(processed, total) => {
+							(processed, total, message) => {
 								taskManager.updateProgress(
 									"library-rescan",
 									processed,
 									total,
-									`Scheduled scan: ${processed}/${total} files`,
+									message || `Scheduled scan: ${processed}/${total} files`,
 								);
 							},
 						);
@@ -309,7 +309,7 @@ export async function bootstrapServices(
 	jobHandles.push(
 		scheduleRecurring(
 			() => {
-				if (driveFolder.getStatus().connected)
+				if (driveFolder.getStatus().connected && !driveFolder.isSyncing())
 					taskManager.run("gdrive-sync", () => driveFolder.sync());
 			},
 			{ initialDelayMs: 60 * 1000, intervalMs: 60 * 60 * 1000 },
@@ -335,6 +335,7 @@ export async function bootstrapServices(
 		database,
 		storage,
 		catalogService,
+		driveFolder,
 	);
 	const scannerService = await initScannerService(database, scanner);
 

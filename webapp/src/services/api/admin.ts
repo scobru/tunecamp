@@ -350,6 +350,7 @@ export const adminApi = {
     },
 
     // --- Identity ---
+    rotateApKeys: () => handleResponse(api.post<{ rotated: number }>('admin/system/rotate-ap-keys')),
     getSiteApIdentity: () => handleResponse(api.get<{ publicKey: string, privateKey: string, handle?: string }>('admin/system/ap-identity')),
 
     // --- Admin: Users ---

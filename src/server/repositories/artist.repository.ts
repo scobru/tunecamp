@@ -2,6 +2,17 @@ import type { Database as DatabaseType, Statement } from "better-sqlite3";
 import type { Artist } from "../core/database.types.js";
 import { VisibilityProfile, ViewerContext, UserRole, getContextFromProfile } from "../common/visibility.js";
 
+/**
+ * Keeps server-only columns out of anything built from an artist row: they stay readable
+ * by name (signing, checkout) but are skipped by JSON.stringify and object spread.
+ */
+export function hideArtistSecrets<T extends object>(row: T): T {
+    for (const key of ["private_key", "stripe_account_id"]) {
+        if (key in row) Object.defineProperty(row, key, { enumerable: false });
+    }
+    return row;
+}
+
 export class ArtistRepository {
     private getArtistStmt: Statement;
     private getArtistSimpleStmt: Statement;
@@ -53,14 +64,14 @@ export class ArtistRepository {
             also_known_as = [];
         }
 
-        return {
+        return hideArtistSecrets({
             ...row,
             isLibraryArtist: !!row.isLibraryArtist,
             hasLinkedUser: !!row.hasLinkedUser,
             links,
             post_params,
             also_known_as
-        } as Artist;
+        }) as Artist;
     }
 
     private ensureSiteActor(): void {

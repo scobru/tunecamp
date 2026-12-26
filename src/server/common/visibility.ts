@@ -1,4 +1,6 @@
 
+import { DRIVE_SERVICE } from "../modules/storage/drive-constants.js";
+
 /**
  * Visibility Guardian — Deep module for centralizing access control.
  * Encapsulates the logic of "Santuario" (Private Library) vs "Arena" (Public Stage).
@@ -355,6 +357,7 @@ export function canConsumeTrack(
     artist_id?: number | null;
     album_id?: number | null;
     file_path?: string | null;
+    service?: string | null;
   },
   context: ViewerContext,
   lookups: TrackAccessLookups
@@ -378,8 +381,8 @@ export function canConsumeTrack(
     return true;
   }
 
-  // Orphan local-library file (no album): only via a public playlist.
-  if (track.file_path) {
+  // Orphan library file (local or Google Drive, no album): only via a public playlist.
+  if (track.file_path || track.service === DRIVE_SERVICE) {
     return lookups.isTrackInPublicPlaylist(track.id);
   }
 

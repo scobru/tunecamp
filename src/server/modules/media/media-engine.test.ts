@@ -203,6 +203,50 @@ describe('MediaEngine.getStream — local format routing', () => {
     expect(result.contentType).toBe('audio/flac');
     expect(result.statusCode).toBe(200);
   });
+
+  it('normalizes uppercase/padded allowlisted format values', async () => {
+    const engine = makeEngine(track('flac', 'flac'));
+    const result = await engine.getStream({ trackId: 152, format: '  MP3 ' });
+
+    expect(transcode).toHaveBeenCalledTimes(1);
+    expect(transcode.mock.calls[0][1]).toBe('mp3');
+    expect(result.contentType).toBe('audio/mpeg');
+  });
+
+  it.each([
+    '../../../../../../etc/passwd',
+    '../../../../../../data/.jwt-secret',
+    '../../../../../../data/tunecamp.db',
+    'mp3/../../etc/passwd',
+    '../cache',
+    'mp3\0.txt',
+    'exe',
+    'm4a',
+  ])('rejects path-traversal or unsupported format "%s" without touching the filesystem', async (badFormat) => {
+    // Even if fs.pathExists would say the traversed target exists on disk, the
+    // request must be rejected before any cache lookup, stat, read, or ffmpeg spawn.
+    mockFs.pathExists.mockImplementation(async (p: string) =>
+      String(p).includes('Morgan') || String(p).includes('etc/passwd') || String(p).includes('.jwt-secret') || String(p).includes('tunecamp.db'),
+    );
+    const engine = makeEngine(track('mp3', 'mp3'));
+
+    await expect(engine.getStream({ trackId: 152, format: badFormat })).rejects.toThrow('Unsupported audio format');
+    expect(mockFs.createReadStream).not.toHaveBeenCalled();
+    expect(mockFs.stat).not.toHaveBeenCalled();
+    expect(transcode).not.toHaveBeenCalled();
+    expect(transcodeToFile).not.toHaveBeenCalled();
+  });
+
+  it('serveLocalFile refuses paths outside baseDir even with xaccelRedirect enabled (no fallthrough)', async () => {
+    const database: any = { getTrack: jest.fn(() => track('mp3', 'mp3')) };
+    const engine = new MediaEngine(database, MUSIC_DIR, undefined, { xaccelRedirect: true });
+
+    await expect(
+      (engine as any).serveLocalFile('/data/.jwt-secret', 'bytes=0-63', path.join(MUSIC_DIR, '.transcode-cache'), '/_protected_cache'),
+    ).rejects.toThrow('Invalid file path');
+    expect(mockFs.createReadStream).not.toHaveBeenCalled();
+    expect(mockFs.stat).not.toHaveBeenCalled();
+  });
 });
 
 describe('sendStreamResult', () => {

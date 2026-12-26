@@ -7,6 +7,7 @@
     "secureInstanceTitle": "Proteggi la tua istanza",
     "secureAccountTitle": "Proteggi il tuo account",
     "defaultPasswordPrompt": "Stai usando la password predefinita. Cambiala con una sicura prima di continuare.",
+    "envPasswordPrompt": "L'account root admin sta ancora usando la password predefinita. La password dell'admin non può essere cambiata dal frontend: imposta TUNECAMP_ADMIN_PASS nel file .env (o nelle variabili d'ambiente) e riavvia TuneCamp.",
     "tempPasswordPrompt": "Stai usando una password temporanea. Scegline una nuova per continuare.",
     "currentPassword": "Password attuale",
     "newPassword": "Nuova password",

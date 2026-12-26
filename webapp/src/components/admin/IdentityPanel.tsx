@@ -10,6 +10,7 @@ import {
 import type { Artist } from "../../types";
 import { useAuthStore } from "../../stores/useAuthStore";
 import { notify } from "../../utils/notify";
+import { confirm } from '@/utils/confirm';
 
 interface IdentityPanelProps {
   isRootAdmin?: boolean;
@@ -117,6 +118,22 @@ export const IdentityPanel = ({ isRootAdmin = false }: IdentityPanelProps) => {
     }
   };
 
+  const [rotating, setRotating] = useState(false);
+
+  const handleRotateKeys = async () => {
+    if (!await confirm("Replace the federation keys of the instance and of every artist? Use this if the private keys may have leaked. Followers are kept, but some remote servers may reject posts until they fetch the new keys.")) return;
+    setRotating(true);
+    try {
+      const res = await API.rotateApKeys();
+      notify.success(`New keys generated for ${res.rotated} actor(s).`);
+      await loadData();
+    } catch (e) {
+      notify.error(e, "Failed to rotate federation keys");
+    } finally {
+      setRotating(false);
+    }
+  };
+
   return (
     <div className="space-y-8 animate-fade-in w-full">
       <div className="flex items-center gap-3 px-1">
@@ -158,8 +175,18 @@ export const IdentityPanel = ({ isRootAdmin = false }: IdentityPanelProps) => {
                       </p>
                     </div>
                   </div>
-                  <div className="badge badge-primary badge-outline badge-sm font-bold tracking-normal py-2">
-                    SERVICE
+                  <div className="flex items-center gap-2">
+                    <button
+                      className="btn btn-xs btn-ghost gap-1.5"
+                      onClick={handleRotateKeys}
+                      disabled={rotating}
+                    >
+                      <RefreshCw size={13} className={rotating ? "animate-spin" : ""} />
+                      Rotate all keys
+                    </button>
+                    <div className="badge badge-primary badge-outline badge-sm font-bold tracking-normal py-2">
+                      SERVICE
+                    </div>
                   </div>
                 </div>
 

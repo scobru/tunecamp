@@ -80,21 +80,34 @@ export const SetupWizardModal = () => {
         <div className="modal modal-open bg-black/90 backdrop-blur-md z-[100]">
             <div className="modal-box border border-primary/20 shadow-level-1 max-w-md">
 
-                {/* Steps Indicator (root admin also configures the instance identity) */}
-                {isRootAdmin && (
-                    <ul className="steps w-full mb-8">
-                        <li className={`step ${step >= 1 ? 'step-primary' : ''}`}>{t('wizard.steps.security')}</li>
-                        <li className={`step ${step >= 2 ? 'step-primary' : ''}`}>{t('wizard.steps.identity')}</li>
-                    </ul>
-                )}
+                {/* Steps Indicator removed for root admin since password is set via TUNECAMP_ADMIN_PASS */}
 
-                {step === 1 && (
+                {step === 1 && isRootAdmin && (
                     <>
                         <h3 className="font-bold text-2xl flex items-center gap-2 mb-2">
-                            <ShieldAlert className="text-error" /> {isRootAdmin ? t('wizard.secureInstanceTitle') : t('wizard.secureAccountTitle')}
+                            <ShieldAlert className="text-error" /> {t('wizard.secureInstanceTitle')}
+                        </h3>
+                        <p className="text-base-content/70 mb-4">
+                            {t('wizard.envPasswordPrompt')}
+                        </p>
+                        <div role="alert" className="alert alert-warning alert-soft text-sm mb-6">
+                            <span>
+                                <code className="font-mono font-bold">TUNECAMP_ADMIN_PASS=your-strong-password</code>
+                            </span>
+                        </div>
+                        <div className="modal-action">
+                            <button type="button" className="btn btn-ghost" onClick={logout}>{t('common:logout')}</button>
+                        </div>
+                    </>
+                )}
+
+                {step === 1 && !isRootAdmin && (
+                    <>
+                        <h3 className="font-bold text-2xl flex items-center gap-2 mb-2">
+                            <ShieldAlert className="text-error" /> {t('wizard.secureAccountTitle')}
                         </h3>
                         <p className="text-base-content/70 mb-6">
-                            {isRootAdmin ? t('wizard.defaultPasswordPrompt') : t('wizard.tempPasswordPrompt')}
+                            {t('wizard.tempPasswordPrompt')}
                         </p>
 
                         <form onSubmit={handlePasswordSubmit} className="space-y-4">
@@ -106,7 +119,6 @@ export const SetupWizardModal = () => {
                                     value={currentPassword}
                                     onChange={e => setCurrentPassword(e.target.value)}
                                     required
-                                    placeholder={isRootAdmin ? 'tunecamp' : ''}
                                 />
                             </div>
 
@@ -138,7 +150,7 @@ export const SetupWizardModal = () => {
                             <div className="modal-action">
                                 <button type="button" className="btn btn-ghost" onClick={logout}>{t('common:logout')}</button>
                                 <button type="submit" className="btn btn-primary px-8" disabled={loading}>
-                                    {loading ? <span className="loading loading-spinner"></span> : (isRootAdmin ? t('common:nextStep') : t('common:saveAndContinue'))}
+                                    {loading ? <span className="loading loading-spinner"></span> : t('common:saveAndContinue')}
                                 </button>
                             </div>
                         </form>

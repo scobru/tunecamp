@@ -405,6 +405,9 @@ export const createSubsonicRouter = (container: ServiceContainer): Router => {
             sendStreamResult(res, result);
         } catch (error: any) {
             if (error.message && error.message.startsWith("REDIRECT:")) return res.redirect(error.message.substring(9));
+            if (error.statusCode === 400 || error.code === 'BAD_REQUEST') {
+                return sendError(res, req, 10, error.message || 'Invalid parameter');
+            }
             if (error instanceof NotFoundError || error.statusCode === 404 || error.code === 'NOT_FOUND') {
                 return sendError(res, req, 70, error.message || 'Track not found');
             }

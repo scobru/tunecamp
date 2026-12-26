@@ -97,14 +97,24 @@ valid RSA key pair and broadcasts a signed `Update(Person)` to followers and the
 relay, forcing remotes to re-fetch the actor document and replace the cached key.
 The action is idempotent and safe to re-run.
 
+### Replacing keys that may have leaked
+
+**Admin → Federation → Federation Signing Keys → "Rotate all keys"** (also available under
+**Social → Identity → Site Actor → "Rotate all keys"** when Social is enabled; `POST /api/admin/system/rotate-ap-keys`,
+root admin only) generates new key pairs for the instance actor and every artist, then
+broadcasts a signed `Update` to followers. Followers and posts are kept. A remote server
+that still caches the old key may reject deliveries until it fetches the new one; rerun
+"Refresh federation" for that artist if it persists. Old backups still contain the old keys.
+
 ---
 
 ## What the Inbox Accepts
 
-Fedify verifies every incoming activity's HTTP signature, and that the signing key belongs to the activity's actor. The signature proves who sent an activity, not who wrote the object inside it, so the inbox adds its own rules (`src/server/modules/fedify/fedify.ts`):
+Fedify verifies every incoming activity's HTTP signature, and that the signing key belongs to the activity's actor. The signature proves who sent an activity, not who wrote the object inside it, so the inbox adds its own rules (`src/server/modules/fedify/inbox-guard.ts`, `src/server/modules/fedify/fedify.ts`):
 
-- **Same server.** A `Create`, `Update`, reply or announced release is filed under an author only when the object's id is on that author's server. A note hosted on one server and attributed to an account on another is dropped.
-- **Feed content from people you follow.** Posts and releases are stored only from actors someone here follows, or from known TuneCamp instances (`federated_instances`). An `Update` only refreshes content already stored.
+- **Remote actors only.** Inbound `POST /inbox` and `POST /users/:handle/inbox` requests signed with a `keyId` belonging to this instance's own host are rejected (`403`) before Fedify runs, outbound federation loaders refuse the instance's own `publicUrl` host, and every inbox listener ignores activities claiming a local actor or local object id. Genuine local-actor activities are emitted outbound, never received from the public inbox.
+- **Same server & actor binding.** A `Create`, `Update`, reply or announced release is filed under an author only when the object's id is on that author's server and any explicit `attributedTo` matches the verified activity actor. A note hosted on one server and attributed to another account is dropped.
+- **Feed content from people you follow.** Posts and releases are stored only from actors someone here follows, or from known TuneCamp instances (`federated_instances`). An `Update` only refreshes the sender's own actor profile or content already stored under that actor.
 - **Delete what you wrote.** A `Delete` removes a reply or cached item only when its sender is the stored author. Deleting an actor removes that actor as a follower everywhere.
 - **Move** is applied only when the new account lists the old one in its aliases (`alsoKnownAs`).
 

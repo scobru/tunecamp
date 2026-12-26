@@ -289,9 +289,18 @@ paths:
           required: true
           schema:
             type: integer
+        - name: format
+          in: query
+          required: false
+          description: Optional target transcode format or raw/original direct stream.
+          schema:
+            type: string
+            enum: [mp3, flac, ogg, wav, aac, opus, raw, original]
       responses:
         '200':
           description: Audio stream.
+        '400':
+          description: Invalid track ID or unsupported audio format.
         '404':
           description: Track not found.
 

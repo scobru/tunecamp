@@ -515,9 +515,16 @@ export function createTracksRoutes(container: ServiceContainer): Router {
             }
         } else if (!externalId) throw new BadRequestError("Invalid track ID");
 
+        if (req.query.format !== undefined && typeof req.query.format !== "string") {
+            throw new BadRequestError("Invalid audio format");
+        }
+        if (req.query.bitrate !== undefined && typeof req.query.bitrate !== "string") {
+            throw new BadRequestError("Invalid bitrate");
+        }
+
         try {
             const result = await mediaEngine.getStream({
-                trackId, externalId, format: req.query.format as string, bitrate: req.query.bitrate as string, range: req.headers.range
+                trackId, externalId, format: req.query.format, bitrate: req.query.bitrate, range: req.headers.range
             });
             sendStreamResult(res, result);
         } catch (error: any) {
