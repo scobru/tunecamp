@@ -252,6 +252,8 @@ export const AdminArtistsList = () => {
                       {a.isReleasing && <span className="badge badge-primary badge-xs">Releasing</span>}
                       {a.hasPublicContent ? (
                           <span className="badge badge-success badge-xs gap-1"><Globe size={10}/> Public</span>
+                      ) : !a.isLibraryArtist && Number(a.id) !== -1 ? (
+                          <span className="badge badge-warning badge-outline badge-xs">No releases</span>
                       ) : (
                           <span className="badge badge-ghost badge-xs">Private</span>
                       )}

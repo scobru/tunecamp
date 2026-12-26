@@ -1,7 +1,79 @@
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { persist, createJSONStorage, type StateStorage } from 'zustand/middleware';
 import type { Track } from '../types';
 import API from '../services/api';
+
+const MAX_PERSISTED_QUEUE = 100;
+const PERSISTED_QUEUE_BEFORE = 20;
+
+function compactTrackForStorage<T>(track: T): T {
+    if (!track || typeof track !== 'object') return track;
+    const copy = { ...(track as Record<string, unknown>) };
+    delete copy.waveform;
+    delete copy.lyrics;
+    delete copy.description;
+    return copy as T;
+}
+
+function safeReadLocalStorage(key: string): string | null {
+    try {
+        return localStorage.getItem(key);
+    } catch {
+        return null;
+    }
+}
+
+function safeWriteLocalStorage(key: string, value: string): void {
+    try {
+        localStorage.setItem(key, value);
+    } catch {
+        // Ignore storage quota or access errors so playback never crashes.
+    }
+}
+
+const safePlayerStorage: StateStorage = {
+    getItem: (name) => safeReadLocalStorage(name),
+    setItem: (name, value) => {
+        try {
+            if (localStorage.getItem(name) === value) return;
+            localStorage.setItem(name, value);
+        } catch {
+            try {
+                localStorage.removeItem(name);
+                const parsed = JSON.parse(value);
+                const st = parsed?.state ?? {};
+                const currentTrack = st.currentTrack ? compactTrackForStorage(st.currentTrack) : null;
+                const minimal = JSON.stringify({
+                    ...parsed,
+                    state: {
+                        currentTrack,
+                        queue: currentTrack ? [currentTrack] : [],
+                        queueIndex: currentTrack ? 0 : -1,
+                        volume: st.volume,
+                        crossfadeSec: st.crossfadeSec,
+                        recentlyPlayed: Array.isArray(st.recentlyPlayed)
+                            ? st.recentlyPlayed.slice(0, 5).map(compactTrackForStorage)
+                            : [],
+                    },
+                });
+                localStorage.setItem(name, minimal);
+            } catch {
+                try {
+                    localStorage.removeItem(name);
+                } catch {
+                    // Ignore cleanup errors when storage is unavailable.
+                }
+            }
+        }
+    },
+    removeItem: (name) => {
+        try {
+            localStorage.removeItem(name);
+        } catch {
+            // Ignore storage removal errors.
+        }
+    },
+};
 
 export interface PlayerState {
     currentTrack: Track | null;
@@ -59,11 +131,11 @@ export const usePlayerStore = create<PlayerState>()(
             queue: [],
             originalQueue: [],
             queueIndex: -1,
-            volume: parseFloat(localStorage.getItem('tunecamp_volume') || '1'),
+            volume: parseFloat(safeReadLocalStorage('tunecamp_volume') || '1'),
             progress: 0,
             duration: 0,
             currentTime: 0,
-            crossfadeSec: parseFloat(localStorage.getItem('tunecamp_crossfade') || '0') || 0,
+            crossfadeSec: parseFloat(safeReadLocalStorage('tunecamp_crossfade') || '0') || 0,
             isShuffled: false,
             repeatMode: 'none',
             isRadioMode: false,
@@ -171,12 +243,12 @@ export const usePlayerStore = create<PlayerState>()(
     },
 
     setVolume: (volume) => {
-        localStorage.setItem('tunecamp_volume', volume.toString());
+        safeWriteLocalStorage('tunecamp_volume', volume.toString());
         set({ volume });
     },
 
     setCrossfade: (crossfadeSec) => {
-        localStorage.setItem('tunecamp_crossfade', String(crossfadeSec));
+        safeWriteLocalStorage('tunecamp_crossfade', String(crossfadeSec));
         set({ crossfadeSec });
     },
 
@@ -305,19 +377,61 @@ export const usePlayerStore = create<PlayerState>()(
 }),
 {
     name: 'tunecamp-player-store',
-    partialize: (state) => ({
-        currentTrack: state.currentTrack,
-        queue: state.queue,
-        originalQueue: state.originalQueue,
-        queueIndex: state.queueIndex,
-        volume: state.volume,
-        progress: state.progress,
-        duration: state.duration,
-        currentTime: state.currentTime,
-        crossfadeSec: state.crossfadeSec,
-        recentlyPlayed: state.recentlyPlayed,
-        // specifically exclude isPlaying so it defaults to false on load
-    })
+    storage: createJSONStorage(() => safePlayerStorage),
+    partialize: (state) => {
+        const rawQueue = Array.isArray(state.queue) ? state.queue : [];
+        let persistedQueue: Track[] = [];
+        let persistedQueueIndex = -1;
+
+        if (rawQueue.length > 0) {
+            const maxStart = Math.max(0, rawQueue.length - MAX_PERSISTED_QUEUE);
+            const activeIndex =
+                state.queueIndex >= 0 && state.queueIndex < rawQueue.length
+                    ? state.queueIndex
+                    : 0;
+            const start = Math.min(Math.max(0, activeIndex - PERSISTED_QUEUE_BEFORE), maxStart);
+            const slice = rawQueue.slice(start, start + MAX_PERSISTED_QUEUE);
+            persistedQueue = slice.map(compactTrackForStorage);
+            persistedQueueIndex =
+                state.queueIndex >= 0 && state.queueIndex < rawQueue.length
+                    ? state.queueIndex - start
+                    : -1;
+        }
+
+        return {
+            currentTrack: state.currentTrack ? compactTrackForStorage(state.currentTrack) : null,
+            queue: persistedQueue,
+            queueIndex: persistedQueueIndex,
+            volume: state.volume,
+            crossfadeSec: state.crossfadeSec,
+            recentlyPlayed: (state.recentlyPlayed || []).slice(0, 20).map(compactTrackForStorage),
+            // Exclude originalQueue, progress, duration, currentTime, and isPlaying.
+        };
+    },
+    merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<PlayerState>;
+        const queue = Array.isArray(persisted.queue) ? persisted.queue : currentState.queue;
+        const originalQueue =
+            Array.isArray(persisted.originalQueue) && persisted.originalQueue.length > 0
+                ? persisted.originalQueue
+                : queue;
+        const rawIndex = typeof persisted.queueIndex === 'number' ? persisted.queueIndex : currentState.queueIndex;
+        const queueIndex =
+            queue.length === 0
+                ? -1
+                : rawIndex >= 0 && rawIndex < queue.length
+                    ? rawIndex
+                    : 0;
+
+        return {
+            ...currentState,
+            ...persisted,
+            queue,
+            originalQueue,
+            queueIndex,
+            isPlaying: false,
+        };
+    },
 }
 ));
 
