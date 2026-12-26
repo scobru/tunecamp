@@ -168,4 +168,50 @@ describe('Library page — Playlists tab', () => {
     expect(await screen.findByText('Dub Techno')).toBeInTheDocument();
     expect(screen.queryByText('Acid House')).not.toBeInTheDocument();
   });
+
+  it('excludes dynamic genre mixes from the Playlists count and Public tab, placing them in Genre Mixes', async () => {
+    vi.mocked(useAuthStore).mockReturnValue({
+      isAuthenticated: true,
+      isInitializing: false,
+      user: { username: 'me' },
+    } as any);
+    for (const list of [API.getTracks, API.getAlbums, API.getReleases, API.getArtists]) vi.mocked(list).mockResolvedValue([]);
+    vi.mocked(API.getPlaylists).mockResolvedValue([
+      { id: 1, name: 'My Private Set', username: 'me', isPublic: false, trackCount: 4 } as any,
+      { id: 2, name: 'This is Homologo', username: 'homologo', isPublic: true, trackCount: 30 } as any,
+      { id: 'genre:techno', name: 'Techno Mix', username: 'system', isPublic: true, trackCount: 12 } as any,
+    ]);
+
+    renderLibrary('/library?tab=playlists');
+
+    expect(await screen.findByText('My Private Set')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Playlists/i })).toHaveTextContent('2');
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Public$/i }));
+    expect(screen.getByText('This is Homologo')).toBeInTheDocument();
+    expect(screen.queryByText('Techno Mix')).not.toBeInTheDocument();
+
+    const genreTab = screen.getByRole('tab', { name: /Genre Mixes/i });
+    expect(genreTab).toHaveTextContent('1');
+    fireEvent.click(genreTab);
+    expect(screen.getByText('Techno Mix')).toBeInTheDocument();
+    expect(screen.queryByText('This is Homologo')).not.toBeInTheDocument();
+  });
+
+  it('hides the Genre Mixes tab when no dynamic genre mixes are returned', async () => {
+    vi.mocked(useAuthStore).mockReturnValue({
+      isAuthenticated: true,
+      isInitializing: false,
+      user: { username: 'me' },
+    } as any);
+    for (const list of [API.getTracks, API.getAlbums, API.getReleases, API.getArtists]) vi.mocked(list).mockResolvedValue([]);
+    vi.mocked(API.getPlaylists).mockResolvedValue([
+      { id: 2, name: 'This is Homologo', username: 'homologo', isPublic: true, trackCount: 30 } as any,
+    ]);
+
+    renderLibrary('/library?tab=playlists');
+
+    expect(await screen.findByRole('tab', { name: /^Public$/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Genre Mixes/i })).not.toBeInTheDocument();
+  });
 });
