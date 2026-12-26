@@ -10,7 +10,7 @@ Non hai un server? Esegui il deploy direttamente dal template ufficiale Railway 
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/tunecamp?referralCode=BUSsSY&utm_medium=integration&utm_source=template&utm_campaign=generic)
 
-Vedi la [guida completa al deploy su Railway](../railway.md) per variabili d'ambiente, storage persistente e configurazione della federazione (solo in inglese).
+Vedi la [guida completa al deploy su Railway](./railway.md) per variabili d'ambiente, storage persistente e configurazione della federazione.
 
 ---
 

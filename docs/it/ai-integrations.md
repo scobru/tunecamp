@@ -42,4 +42,4 @@ Al posto di maschere rigide campo per campo, l'assistente usa gli strumenti inte
 
 ## 5. Model Context Protocol (MCP)
 
-TuneCamp può fungere anche da server MCP per client IA esterni (Claude Desktop, agenti personalizzati). Consulta la guida [mcp-setup-guide.md](../mcp-setup-guide.md).
+TuneCamp può fungere anche da server MCP per client IA esterni (Claude Desktop, agenti personalizzati). Consulta la guida [mcp-setup-guide.md](./mcp-setup-guide.md).
