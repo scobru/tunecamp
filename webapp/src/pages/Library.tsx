@@ -186,7 +186,7 @@ const Library = () => {
     staleTime: 0,
   });
   const [playlistViewMode, setPlaylistViewMode] = useState<'grid' | 'list' | 'minimal'>('minimal');
-  const [playlistSubTab, setPlaylistSubTab] = useState<'mine' | 'public'>('mine');
+  const [playlistSubTab, setPlaylistSubTab] = useState<'mine' | 'public' | 'genres'>('mine');
 
   // Favorites Data
   const tracksQuery = useQuery({ queryKey: queryKeys.tracks(false), queryFn: () => API.getTracks({ mine: false }), enabled: isAuthenticated });
@@ -264,9 +264,18 @@ const Library = () => {
     );
   }
 
-  const minePlaylists = playlists.filter((p) => !isGenreMix(p) && p.username === user?.username);
-  const publicPlaylists = playlists.filter((p) => p.isPublic);
-  const visiblePlaylists = playlistSubTab === "mine" ? minePlaylists : publicPlaylists;
+  const realPlaylists = playlists.filter((p) => !isGenreMix(p));
+  const minePlaylists = realPlaylists.filter((p) => p.username === user?.username);
+  const publicPlaylists = realPlaylists.filter((p) => p.isPublic);
+  const genreMixPlaylists = playlists.filter((p) => isGenreMix(p));
+  const activePlaylistSubTab =
+    playlistSubTab === "genres" && genreMixPlaylists.length === 0 ? "public" : playlistSubTab;
+  const visiblePlaylists =
+    activePlaylistSubTab === "mine"
+      ? minePlaylists
+      : activePlaylistSubTab === "public"
+        ? publicPlaylists
+        : genreMixPlaylists;
 
   return (
     <div className="space-y-10 animate-fade-in pb-20">
@@ -301,7 +310,7 @@ const Library = () => {
                 <AlignJustify size={16} />
               </button>
             </div>
-            {playlistSubTab === "mine" && (
+            {activePlaylistSubTab === "mine" && (
               <button
                 className="btn btn-primary btn-sm h-10 w-full sm:w-auto gap-2"
                 onClick={() => document.dispatchEvent(new CustomEvent("open-create-user-playlist-modal"))}
@@ -320,7 +329,7 @@ const Library = () => {
           onClick={() => setTab("playlists")}
         >
           <ListMusic size={18} /> Playlists
-          <span className="badge badge-sm opacity-50 ml-1">{playlists.length}</span>
+          <span className="badge badge-sm opacity-50 ml-1">{realPlaylists.length}</span>
         </button>
         <button
           className={clsx("tab tab-lg px-6 gap-2 font-bold shrink-0", tab === "tracks" && "tab-active")}
@@ -352,18 +361,28 @@ const Library = () => {
             <div role="tablist" className="tabs tabs-boxed bg-base-200 w-fit">
               <button
                 role="tab"
-                className={clsx("tab gap-2", playlistSubTab === "mine" && "tab-active")}
+                className={clsx("tab gap-2", activePlaylistSubTab === "mine" && "tab-active")}
                 onClick={() => setPlaylistSubTab("mine")}
               >
                 <Heart size={14} /> My Playlists
               </button>
               <button
                 role="tab"
-                className={clsx("tab gap-2", playlistSubTab === "public" && "tab-active")}
+                className={clsx("tab gap-2", activePlaylistSubTab === "public" && "tab-active")}
                 onClick={() => setPlaylistSubTab("public")}
               >
                 <Globe size={14} /> Public
               </button>
+              {genreMixPlaylists.length > 0 && (
+                <button
+                  role="tab"
+                  className={clsx("tab gap-2", activePlaylistSubTab === "genres" && "tab-active")}
+                  onClick={() => setPlaylistSubTab("genres")}
+                >
+                  <Disc size={14} /> Genre Mixes
+                  <span className="badge badge-xs opacity-60">{genreMixPlaylists.length}</span>
+                </button>
+              )}
             </div>
 
             {playlistsLoading ? (
@@ -371,7 +390,7 @@ const Library = () => {
             ) : visiblePlaylists.length === 0 ? (
               <div className="text-center opacity-50 py-16 border-2 border-dashed border-base-content/5 rounded-2xl">
                 <ListMusic size={48} className="mx-auto mb-4 opacity-50" />
-                {playlistSubTab === "mine" ? (
+                {activePlaylistSubTab === "mine" ? (
                   <>
                     <p className="text-lg font-bold">No playlists yet</p>
                     <p className="text-sm mt-2 opacity-70">
@@ -384,6 +403,8 @@ const Library = () => {
                       <Plus size={16} /> Create Playlist
                     </button>
                   </>
+                ) : activePlaylistSubTab === "genres" ? (
+                  <p className="text-lg">No genre mixes available yet.</p>
                 ) : (
                   <p className="text-lg">No public playlists found.</p>
                 )}

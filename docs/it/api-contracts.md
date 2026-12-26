@@ -58,6 +58,7 @@ La libreria cross-device del player del sito. CORS aperto per richieste senza co
 | `GET`  | `/api/releases/:id/download` | Scarica uno ZIP dei file audio locali di una release. Risolve id numerico o slug; le release private sono limitate a proprietario/admin e vale lo stesso gate sulla modalità di distribuzione della rotta a traccia singola |
 | `GET`  | `/api/waveform/:id` | Dati della forma d'onda per la visualizzazione grafica |
 | `GET`  | `/api/releases/:id/artwork/:filename` | Serve in modo sicuro gli artwork aggiuntivi delle release |
+| `GET`  | `/api/playlists` | Elenco riservato ai membri di playlist utente/pubbliche più i mix dinamici `<Genre> Mix` generati solo da tracce del catalogo pubblico con almeno 3 tracce |
 
 ### Campioni Gratuiti / Samples (`/api/samples`)
 

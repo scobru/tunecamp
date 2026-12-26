@@ -14,6 +14,7 @@ import { resolveSafePath } from "../../../utils/fileUtils.js";
 import type { ServiceContainer } from "../../core/container.js";
 
 const IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp", ".avif"];
+const MIN_GENRE_MIX_TRACKS = 3;
 
 /** cover_path is a path under musicDir, which a browser cannot load. The file name busts the cache when the cover changes. */
 function coverUrl(p: Playlist): string | null {
@@ -57,20 +58,23 @@ export function createPlaylistsRoutes(container: ServiceContainer): Router {
             const scopeKey = `playlists:adm${isAdmin ? 1 : 0}:n${req.username ?? "-"}`;
 
             await serveCachedList(req, res, scopeKey, () => {
-                const profile = isAdmin ? VisibilityProfile.ALL_ACCESS : VisibilityProfile.PUBLIC_STAGE;
-                const genreCounts = library.getGenreTrackCounts(profile);
-                const genreCovers = library.getGenreCovers(profile);
+                const genreProfile = VisibilityProfile.PUBLIC_STAGE;
+                const genreCounts = library.getGenreTrackCounts(genreProfile);
+                const genreCovers = library.getGenreCovers(genreProfile);
 
-                const dynamicPlaylists = library.getGenres(profile).map(genre => ({
-                    id: `genre:${genre}`,
-                    name: `${genre.charAt(0).toUpperCase() + genre.slice(1)} Mix`,
-                    username: "system",
-                    description: `Dynamic playlist for ${genre}`,
-                    isPublic: true,
-                    coverPath: null,
-                    trackCount: genreCounts.get(genre.toLowerCase()) || 0,
-                    trackCovers: genreCovers.get(genre.toLowerCase()) ?? [],
-                }));
+                const dynamicPlaylists = library
+                    .getGenres(genreProfile)
+                    .map(genre => ({
+                        id: `genre:${genre}`,
+                        name: `${genre.charAt(0).toUpperCase() + genre.slice(1)} Mix`,
+                        username: "system",
+                        description: `Dynamic playlist for ${genre}`,
+                        isPublic: true,
+                        coverPath: null,
+                        trackCount: genreCounts.get(genre.toLowerCase()) || 0,
+                        trackCovers: genreCovers.get(genre.toLowerCase()) ?? [],
+                    }))
+                    .filter(p => p.trackCount >= MIN_GENRE_MIX_TRACKS);
 
                 let playlists = library.getPlaylists(isAdmin ? undefined : req.username, VisibilityProfile.ALL_ACCESS);
                 if (!isAdmin) {
