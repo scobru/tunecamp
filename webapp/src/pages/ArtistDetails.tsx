@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import API from '../services/api';
 import { useParams, Link } from 'react-router-dom';
-import { Play, Disc, Globe, Shield, Wallet, Copy, Twitter, Instagram, Youtube, Facebook, Github, Mail, Heart, ShoppingBag, Rss, Calendar, MapPin, Ticket } from 'lucide-react';
+import { Play, Disc, Globe, Shield, Wallet, Copy, Twitter, Instagram, Youtube, Facebook, Github, Mail, Heart, ShoppingBag, Rss, Calendar, MapPin, Ticket, ArrowLeft, Cloud, HardDrive, ListMusic } from 'lucide-react';
 import { usePlayerStore } from '../stores/usePlayerStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useConfigStore } from '../stores/useConfigStore';
@@ -142,9 +142,71 @@ const ArtistDetails = () => {
         }
     };
 
+    const isLibraryOnly = Boolean(artist.isLibraryArtist && formalReleases.length === 0);
+    const hasDriveTracks = looseTracks.some(t => t.service === 'google-drive' && !t.file_path && !t.path);
+    const hasLocalTracks = looseTracks.some(t => !(t.service === 'google-drive' && !t.file_path && !t.path));
+    const isDriveOnlyAlbum = (a: Album) => Boolean(a.slug?.startsWith('gdrive-'));
+    const hasDriveContent = hasDriveTracks || libraryAlbums.some(isDriveOnlyAlbum);
+    const hasLocalContent = hasLocalTracks || libraryAlbums.some(a => !isDriveOnlyAlbum(a));
+
     return (
         <div className="space-y-12 animate-fade-in">
              {/* Header */}
+             {isLibraryOnly ? (
+                <div className="rounded-2xl border border-base-content/5 bg-base-200/30 p-6 lg:p-8">
+                    <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+                        <div className="flex items-start gap-5 min-w-0">
+                            {artist.coverImage && (
+                                <figure className="w-16 h-16 rounded-xl overflow-hidden shrink-0 border border-base-content/10">
+                                    <img src={API.getArtistCoverUrl(artist.id, cacheBuster)} alt={artist.name} className="w-full h-full object-cover" />
+                                </figure>
+                            )}
+                            <div className="space-y-2 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    {isAdminAuthenticated && (
+                                        <Link to="/archive?tab=artists" className="btn btn-ghost btn-xs gap-1 px-2 opacity-60 hover:opacity-100">
+                                            <ArrowLeft size={12} /> Archive
+                                        </Link>
+                                    )}
+                                    <span className="badge badge-ghost badge-sm">Private Archive</span>
+                                    {hasLocalContent && (
+                                        <span className="badge badge-ghost badge-xs gap-1 opacity-70">
+                                            <HardDrive size={10} /> Local
+                                        </span>
+                                    )}
+                                    {hasDriveContent && (
+                                        <span className="badge badge-ghost badge-xs gap-1 opacity-70">
+                                            <Cloud size={10} /> Google Drive
+                                        </span>
+                                    )}
+                                </div>
+                                <h1 className="text-3xl md:text-5xl font-black tracking-tight text-prominent break-words">
+                                    {artist.name}
+                                </h1>
+                                <p className="text-sm opacity-60 font-medium">
+                                    {looseTracks.length} {looseTracks.length === 1 ? 'Track' : 'Tracks'}
+                                    {libraryAlbums.length > 0 && ` · ${libraryAlbums.length} ${libraryAlbums.length === 1 ? 'Album' : 'Albums'}`}
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-3 shrink-0">
+                            {(looseTracks.length > 0 || libraryAlbums.length > 0) && (
+                                <button className="btn btn-primary rounded-xl gap-2" onClick={handlePlay}>
+                                    <Play fill="currentColor" size={18} /> Play
+                                </button>
+                            )}
+                            <button
+                                className={`btn btn-circle shadow-level-1 shrink-0 ${starred ? 'btn-error text-white' : 'btn-outline border-base-content/20'}`}
+                                onClick={handleToggleStar}
+                                aria-label={starred ? 'Unstar artist' : 'Star artist'}
+                            >
+                                <Heart fill={starred ? "currentColor" : "none"} size={20} />
+                            </button>
+                        </div>
+                    </div>
+                </div>
+             ) : (
              <div className="relative h-80 rounded-2xl overflow-hidden flex items-end p-8 border border-base-content/5">
                  <div className="absolute inset-0 z-0">
                      {artist.bannerImage ? (
@@ -237,6 +299,7 @@ const ArtistDetails = () => {
                       </div>
                 </div>
              </div>
+             )}
 
              {/* Posts / News */}
              {posts.length > 0 && (
@@ -408,27 +471,66 @@ const ArtistDetails = () => {
                  <section>
                      <div className="flex items-center gap-2 mb-6 opacity-80 border-b border-base-content/5 pb-2">
                          <Disc />
-                         <h2 className="text-xl font-bold">{isAdminAuthenticated ? 'Library Additions' : 'Other Albums'}</h2>
+                         <h2 className="text-xl font-bold">{isLibraryOnly ? 'Albums' : (isAdminAuthenticated ? 'Library Additions' : 'Other Albums')}</h2>
                      </div>
-                     <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-6">
-                         {libraryAlbums.map(album => (
-                             <Link to={`/albums/${album.slug || album.id}`} key={album.id} className="group">
-                                 <figure className="aspect-square relative overflow-hidden rounded-lg shadow-level-1 mb-3">
-                                     <img 
-                                         src={API.getAlbumCoverUrl(album.id, cacheBuster)} 
-                                         alt={album.title} 
-                                         className="absolute inset-0 object-cover w-full h-full group-hover:scale-105 transition-transform" 
-                                         onError={handleImageFallback}
-                                     />
-                                     <div className="hidden absolute inset-0 bg-neutral w-full h-full items-center justify-center opacity-30">
-                                         <Disc size={32} />
-                                     </div>
-                                 </figure>
-                                 <h3 className="font-bold truncate group-hover:text-primary transition-colors">{album.title}</h3>
-                                 <p className="text-xs opacity-50">{album.year} • {album.type}</p>
-                             </Link>
-                         ))}
-                     </div>
+                     {isLibraryOnly ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            {libraryAlbums.map(album => (
+                                <Link
+                                    to={`/albums/${album.slug || album.id}`}
+                                    key={album.id}
+                                    className="flex items-center gap-3 bg-base-200/30 hover:bg-base-200/70 p-3 rounded-lg border border-base-content/5 transition-colors group"
+                                >
+                                    {album.coverImage ? (
+                                        <img
+                                            src={API.getAlbumCoverUrl(album.id, cacheBuster)}
+                                            alt={album.title}
+                                            className="w-10 h-10 rounded object-cover shrink-0"
+                                            onError={handleImageFallback}
+                                        />
+                                    ) : (
+                                        <div className="w-10 h-10 rounded bg-neutral/60 flex items-center justify-center opacity-40 shrink-0">
+                                            <Disc size={16} />
+                                        </div>
+                                    )}
+                                    <div className="flex-1 min-w-0">
+                                        <h3 className="font-semibold text-sm truncate group-hover:text-primary transition-colors">{album.title}</h3>
+                                        <p className="text-xs opacity-50 truncate">
+                                            {[album.year, album.slug?.startsWith('gdrive-') ? 'Google Drive' : album.type].filter(Boolean).join(' · ')}
+                                        </p>
+                                    </div>
+                                </Link>
+                            ))}
+                        </div>
+                     ) : (
+                        <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-6">
+                            {libraryAlbums.map(album => (
+                                <Link to={`/albums/${album.slug || album.id}`} key={album.id} className="group">
+                                    <figure className="aspect-square relative overflow-hidden rounded-lg shadow-level-1 mb-3">
+                                        {album.coverImage ? (
+                                            <>
+                                                <img 
+                                                    src={API.getAlbumCoverUrl(album.id, cacheBuster)} 
+                                                    alt={album.title} 
+                                                    className="absolute inset-0 object-cover w-full h-full group-hover:scale-105 transition-transform" 
+                                                    onError={handleImageFallback}
+                                                />
+                                                <div className="hidden absolute inset-0 bg-neutral w-full h-full items-center justify-center opacity-30">
+                                                    <Disc size={32} />
+                                                </div>
+                                            </>
+                                        ) : (
+                                            <div className="absolute inset-0 bg-neutral w-full h-full flex items-center justify-center opacity-30">
+                                                <Disc size={32} />
+                                            </div>
+                                        )}
+                                    </figure>
+                                    <h3 className="font-bold truncate group-hover:text-primary transition-colors">{album.title}</h3>
+                                    <p className="text-xs opacity-50">{album.year} • {album.type}</p>
+                                </Link>
+                            ))}
+                        </div>
+                     )}
                  </section>
               )}
 
@@ -458,7 +560,7 @@ const ArtistDetails = () => {
                  <section>
                      <div className="flex items-center gap-2 mb-6 opacity-80 border-b border-base-content/5 pb-2">
                          <Play size={20} />
-                         <h2 className="text-xl font-bold">{isAdminAuthenticated ? 'Singles & Orphaned Tracks' : 'Singles'}</h2>
+                         <h2 className="text-xl font-bold">{isLibraryOnly ? 'Tracks' : (isAdminAuthenticated ? 'Singles & Orphaned Tracks' : 'Singles')}</h2>
                      </div>
                      <div className="overflow-x-auto bg-base-200/30 rounded-2xl border border-base-content/5">
                          <table className="table w-full">
@@ -466,11 +568,15 @@ const ArtistDetails = () => {
                                  <tr className="border-b border-base-content/10 opacity-50 text-xs tracking-normal">
                                      <th className="w-12 text-center">#</th>
                                      <th>Title</th>
-                                     <th className="text-right">Duration</th>
+                                     <th className="hidden sm:table-cell w-36">Source</th>
+                                     <th className="text-right w-20">Duration</th>
+                                     <th className="w-12"></th>
                                  </tr>
                              </thead>
                              <tbody>
-                                 {looseTracks.map((track, i) => (
+                                 {looseTracks.map((track, i) => {
+                                     const isDrive = track.service === 'google-drive' && !track.file_path && !track.path;
+                                     return (
                                      <tr key={track.id} className="hover:bg-base-content/5 group border-b border-base-content/5 last:border-0 transition-colors cursor-pointer" onClick={() => playTrack(track, looseTracks)}>
                                          <td className="text-center font-mono w-12 relative">
                                              <span className="opacity-40 group-hover:opacity-0 transition-opacity absolute inset-0 flex items-center justify-center">
@@ -482,13 +588,41 @@ const ArtistDetails = () => {
                                          </td>
                                          <td>
                                              <div className="font-bold">{track.title}</div>
-                                             <div className="text-xs opacity-40">{track.artistName}</div>
+                                             <div className="text-xs opacity-40">{track.artistName || artist.name}</div>
                                          </td>
-                                         <td className="text-right opacity-40 font-mono text-xs">
+                                         <td className="hidden sm:table-cell">
+                                             <div className="flex items-center gap-1.5">
+                                                 {isDrive ? (
+                                                     <span className="badge badge-ghost badge-xs gap-1 opacity-70">
+                                                         <Cloud size={10} /> Drive
+                                                     </span>
+                                                 ) : (track.file_path || track.path) ? (
+                                                     <span className="badge badge-ghost badge-xs gap-1 opacity-70">
+                                                         <HardDrive size={10} /> Local
+                                                     </span>
+                                                 ) : null}
+                                                 {track.format && (
+                                                     <span className="text-[10px] font-mono uppercase opacity-40">{track.format}</span>
+                                                 )}
+                                             </div>
+                                         </td>
+                                         <td className="text-right opacity-40 font-mono text-xs tabular-nums">
                                              {formatDuration(track.duration)}
                                          </td>
+                                         <td className="text-right" onClick={(e) => e.stopPropagation()}>
+                                             <button
+                                                 type="button"
+                                                 className="btn btn-ghost btn-xs btn-square opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
+                                                 title="Add to Playlist"
+                                                 aria-label={`Add ${track.title} to playlist`}
+                                                 onClick={() => document.dispatchEvent(new CustomEvent('open-playlist-modal', { detail: { trackId: track.id } }))}
+                                             >
+                                                 <ListMusic size={14} />
+                                             </button>
+                                         </td>
                                      </tr>
-                                 ))}
+                                     );
+                                 })}
                              </tbody>
                          </table>
                      </div>

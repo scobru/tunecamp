@@ -1,6 +1,9 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Documentation](https://img.shields.io/badge/Docs-GitHub%20Pages-blue)](https://scobru.github.io/tunecamp/)
+[![Documentazione IT](https://img.shields.io/badge/Docs%20IT-Italiano-blue)](https://scobru.github.io/tunecamp/it/)
 [![Website](https://img.shields.io/badge/Website-Tunecamp-blue)](https://www.tunecamp.org)
+
+> 🌐 **Language**: **English** | [Italiano](README.it.md) — [Docs (EN)](https://scobru.github.io/tunecamp/) · [Documentazione (IT)](https://scobru.github.io/tunecamp/it/)
 
 ## Why This Exists
 

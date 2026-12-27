@@ -330,4 +330,109 @@ describe('usePlayerStore', () => {
         store.setDominantColor('#aabbcc');
         expect(usePlayerStore.getState().dominantColor).toBe('#aabbcc');
     });
+
+    test('persists at most 100 compact tracks around queueIndex and omits ephemeral fields', () => {
+        const bigQueue = Array.from({ length: 250 }, (_, i) => ({
+            id: i + 1,
+            title: `Track ${i + 1}`,
+            artistName: `Artist ${i + 1}`,
+            waveform: [0.1, 0.2, 0.3],
+            lyrics: 'very long lyrics',
+            description: 'long description',
+        })) as any[];
+
+        const store = usePlayerStore.getState();
+        store.playTrack(bigQueue[120], bigQueue);
+
+        expect(usePlayerStore.getState().queue).toHaveLength(250);
+        expect(usePlayerStore.getState().queueIndex).toBe(120);
+
+        const raw = localStorage.getItem('tunecamp-player-store');
+        expect(raw).not.toBeNull();
+        const persisted = JSON.parse(raw!).state;
+
+        expect(persisted.queue).toHaveLength(100);
+        expect(persisted.queue[0].id).toBe(101);
+        expect(persisted.queueIndex).toBe(20);
+        expect(persisted.queue[persisted.queueIndex].id).toBe(121);
+        expect(persisted.currentTrack.id).toBe(121);
+        expect(persisted.currentTrack).not.toHaveProperty('waveform');
+        expect(persisted.currentTrack).not.toHaveProperty('lyrics');
+        expect(persisted.currentTrack).not.toHaveProperty('description');
+        expect(persisted.queue[0]).not.toHaveProperty('waveform');
+        expect(persisted.queue[0]).not.toHaveProperty('lyrics');
+        expect(persisted.queue[0]).not.toHaveProperty('description');
+        expect(persisted).not.toHaveProperty('originalQueue');
+        expect(persisted).not.toHaveProperty('progress');
+        expect(persisted).not.toHaveProperty('duration');
+        expect(persisted).not.toHaveProperty('currentTime');
+        expect(persisted).not.toHaveProperty('isPlaying');
+    });
+
+    test('skips redundant storage writes when setProgress or setIsPlaying changes ephemeral state', () => {
+        const setItemMock = vi.mocked(localStorage.setItem);
+        const store = usePlayerStore.getState();
+
+        setItemMock.mockClear();
+        store.playTrack(track1, [track1, track2]);
+        expect(setItemMock).toHaveBeenCalled();
+
+        setItemMock.mockClear();
+        store.setProgress(12, 180);
+        store.setProgress(24, 180);
+        store.setIsPlaying(false);
+        store.setIsPlaying(true);
+
+        expect(setItemMock).not.toHaveBeenCalled();
+    });
+
+    test('handles QuotaExceededError gracefully with minimal fallback and without breaking playback', () => {
+        const setItemMock = vi.mocked(localStorage.setItem);
+        const origImpl = setItemMock.getMockImplementation()!;
+
+        setItemMock.mockImplementation((key: string, value: string) => {
+            if (key === 'tunecamp-player-store') {
+                const parsed = JSON.parse(value);
+                if (Array.isArray(parsed?.state?.queue) && parsed.state.queue.length > 1) {
+                    throw new DOMException('Quota exceeded', 'QuotaExceededError');
+                }
+            }
+            return origImpl(key, value);
+        });
+
+        try {
+            const store = usePlayerStore.getState();
+            expect(() => store.playTrack(track2, [track1, track2, track3])).not.toThrow();
+
+            expect(usePlayerStore.getState().currentTrack).toEqual(track2);
+            expect(usePlayerStore.getState().queue).toEqual([track1, track2, track3]);
+            expect(API.recordPlay).toHaveBeenCalledWith(2);
+
+            const persisted = JSON.parse(localStorage.getItem('tunecamp-player-store')!).state;
+            expect(persisted.currentTrack.id).toBe(2);
+            expect(persisted.queue).toHaveLength(1);
+            expect(persisted.queue[0].id).toBe(2);
+            expect(persisted.queueIndex).toBe(0);
+        } finally {
+            setItemMock.mockImplementation(origImpl);
+        }
+
+        setItemMock.mockImplementation(() => {
+            throw new DOMException('Quota exceeded', 'QuotaExceededError');
+        });
+        try {
+            const store = usePlayerStore.getState();
+            expect(() => store.playTrack(track3, [track1, track2, track3])).not.toThrow();
+            expect(() => store.setProgress(30, 180)).not.toThrow();
+            expect(() => store.setVolume(0.5)).not.toThrow();
+            expect(() => store.setCrossfade(4)).not.toThrow();
+
+            expect(usePlayerStore.getState().currentTrack).toEqual(track3);
+            expect(usePlayerStore.getState().volume).toBe(0.5);
+            expect(usePlayerStore.getState().crossfadeSec).toBe(4);
+            expect(API.recordPlay).toHaveBeenCalledWith(3);
+        } finally {
+            setItemMock.mockImplementation(origImpl);
+        }
+    });
 });

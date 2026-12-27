@@ -324,10 +324,92 @@ const AlbumDetails = () => {
     return <div className="p-12 text-center opacity-50">Album not found.</div>;
 
   const hasLossless = album.tracks?.some((t: any) => t.losslessPath);
+  const isMinimalPrivateAlbum =
+    !isRelease &&
+    !album.coverImage &&
+    (Boolean(album.slug?.startsWith("gdrive-")) ||
+      Boolean(
+        album.tracks?.length > 0 &&
+          album.tracks.every((t: any) => t.service === "google-drive")
+      ));
 
   return (
     <div className="space-y-12 animate-fade-in pb-20">
       {/* Header / Hero */}
+      {isMinimalPrivateAlbum ? (
+        <div className="rounded-2xl border border-base-content/5 bg-base-200/30 p-6 lg:p-8">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <Link to="/archive?tab=albums" className="btn btn-ghost btn-xs px-2 opacity-60 hover:opacity-100">
+                  ← Archive
+                </Link>
+                <span className="badge badge-ghost badge-sm gap-1">
+                  {album.slug?.startsWith("gdrive-") || album.tracks?.some((t: any) => t.service === "google-drive")
+                    ? "Google Drive"
+                    : "Private Archive"}
+                </span>
+                {hasLossless && (
+                  <span className="badge badge-outline badge-xs opacity-50">Hi-Res</span>
+                )}
+              </div>
+              <h1 className="text-3xl lg:text-5xl font-black tracking-tight text-prominent leading-tight">
+                {album.title}
+              </h1>
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-base opacity-80">
+                {album.artistId ? (
+                  <Link
+                    to={`/artists/${album.artist_slug || album.artistSlug || album.artistId}`}
+                    className="text-primary font-semibold hover:underline"
+                  >
+                    {album.album_artist || album.albumArtist || album.artistName || album.artist_name}
+                  </Link>
+                ) : (
+                  <span className="font-semibold">
+                    {album.album_artist || album.albumArtist || album.artistName || album.artist_name}
+                  </span>
+                )}
+                {album.year && (
+                  <>
+                    <span className="opacity-40">•</span>
+                    <span>{album.year}</span>
+                  </>
+                )}
+                <span className="opacity-40">•</span>
+                <span className="text-sm opacity-70">{album.tracks?.length || 0} tracks</span>
+              </div>
+              <GenreTags
+                genres={album.genre}
+                canEdit={canEditGenre}
+                onSave={async (genre) => {
+                  await API.matchAlbumMetadata(album.id, { title: album.title, artist: album.album_artist || album.albumArtist || album.artistName || album.artist_name || "", genre });
+                  setAlbum((prev: any) => prev ? { ...prev, genre } : prev);
+                }}
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-3 items-center">
+              <button className="btn btn-primary rounded-xl gap-2" onClick={handlePlay}>
+                <Play fill="currentColor" size={18} /> Play Album
+              </button>
+              <button
+                className={clsx("btn btn-square rounded-xl border border-base-content/10", isAlbumLiked && "text-primary")}
+                onClick={handleLikeAlbum}
+                title={isAlbumLiked ? "Unstar Album" : "Star Album"}
+              >
+                <Heart size={20} fill={isAlbumLiked ? "currentColor" : "none"} />
+              </button>
+              <button
+                className="btn btn-square rounded-xl border border-base-content/10"
+                onClick={handleShareAlbum}
+                title="Share Album"
+              >
+                <Share2 size={20} />
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="relative group rounded-3xl overflow-hidden border border-base-content/5 bg-base-200/20">
         {/* Background Ambient Blur */}
         <div className="absolute inset-0 z-0">
@@ -577,6 +659,7 @@ const AlbumDetails = () => {
           </div>
         </div>
       </div>
+      )}
 
       {/* Tracklist using daisyUI 5 list-row */}
       <div className="space-y-4">

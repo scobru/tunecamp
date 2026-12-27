@@ -47,9 +47,9 @@ La libreria cross-device del player del sito. CORS aperto per richieste senza co
 |--------|----------|-------------|
 | `GET`  | `/api/albums` | Elenca tutti gli album locali. Restituisce `status` (`draft` \| `published`) e `is_release` (booleano) per distinguere i contenuti della libreria dalle release ufficiali |
 | `GET`  | `/api/albums/:id` | Dettagli dell'album, inclusa la lista delle tracce |
-| `GET`  | `/api/artists` | Elenca tutti gli artisti |
+| `GET`  | `/api/artists` | Elenca gli artisti visibili. Supporta `?scope=instance\|library\|all` (predefinito `all`). `?scope=instance` include solo gli artisti con almeno una release, un album o una traccia pubblica pubblicata (escludendo l'attore virtuale del sito `-1` e gli account non pubblicati finché non pubblicano). Restituisce `isInstanceArtist`, `isLibraryArtist`, `hasCover` e `coverImage: null` quando non esiste alcuna immagine reale |
 | `POST` | `/api/tracks` | Crea una traccia dai metadati (un link, o una riga in attesa del suo file). L'audio **non** viene scaricato: la traccia nasce senza `file_path` finché non le si carica un file. Qui non esiste alcuna opzione `localize` — questo server non scarica audio dalle piattaforme di streaming |
-| `GET`  | `/api/tracks` | Elenca le tracce visibili al chiamante. Ogni riga porta `downloadable`: se QUESTO utente può prendere il file, non solo ascoltarlo (i client che offrono un pulsante di download lo leggono invece di tirare a indovinare) |
+| `GET`  | `/api/tracks` | Elenca le tracce visibili al chiamante. Supporta `?mine=true` e `?scope=public\|private\|all` (predefinito `all`). Ogni riga porta `downloadable`: se QUESTO utente può prendere il file, non solo ascoltarlo (i client che offrono un pulsante di download lo leggono invece di tirare a indovinare) |
 | `GET`  | `/api/tracks/:id` | Metadati della traccia |
 | `GET`  | `/api/tracks/:id/stream` | Stream audio binario (supporta l'intestazione `Range`) |
 | `GET`  | `/api/tracks/:id/download` | Scarica il file audio locale di una singola traccia. Vincolato alla modalità di distribuzione della release: il contenuto a pagamento richiede un codice di sblocco (`?code=`), un acquisto registrato o un abbonamento attivo (altrimenti `402`); le release solo-streaming ed external showcase rispondono `403`. Staff, proprietario e artista collegato scavalcano il gate |
@@ -58,6 +58,7 @@ La libreria cross-device del player del sito. CORS aperto per richieste senza co
 | `GET`  | `/api/releases/:id/download` | Scarica uno ZIP dei file audio locali di una release. Risolve id numerico o slug; le release private sono limitate a proprietario/admin e vale lo stesso gate sulla modalità di distribuzione della rotta a traccia singola |
 | `GET`  | `/api/waveform/:id` | Dati della forma d'onda per la visualizzazione grafica |
 | `GET`  | `/api/releases/:id/artwork/:filename` | Serve in modo sicuro gli artwork aggiuntivi delle release |
+| `GET`  | `/api/playlists` | Elenco riservato ai membri di playlist utente/pubbliche più i mix dinamici `<Genre> Mix` generati solo da tracce del catalogo pubblico con almeno 3 tracce |
 
 ### Campioni Gratuiti / Samples (`/api/samples`)
 

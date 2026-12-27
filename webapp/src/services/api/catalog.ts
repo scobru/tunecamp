@@ -35,7 +35,10 @@ export const catalogApi = {
         return `${API_URL}/releases/${idOrSlug}/artwork/${cleanFilename}`;
     },
 
-    getArtists: () => handleResponse(api.get<Artist[]>('artists')),
+    getArtists: (options?: { scope?: 'all' | 'instance' | 'library' }) => {
+        const suffix = options?.scope && options.scope !== 'all' ? `?scope=${options.scope}` : '';
+        return handleResponse(api.get<Artist[]>(`artists${suffix}`));
+    },
     getArtist: (idOrSlug: string | number) => handleResponse(api.get<Artist>(`artists/${idOrSlug}`)),
     getArtistCoverUrl: (idOrSlug: string | number, timestamp?: number) => idOrSlug ? `${API_URL}/artists/${idOrSlug}/cover${timestamp ? `?v=${timestamp}` : ''}` : '',
     getArtistBannerUrl: (idOrSlug: string | number, timestamp?: number) => idOrSlug ? `${API_URL}/artists/${idOrSlug}/banner${timestamp ? `?v=${timestamp}` : ''}` : '',
@@ -46,7 +49,13 @@ export const catalogApi = {
     finalizeRelease: (id: number) => handleResponse(api.post(`lifecycle/finalize/${id}`)),
     rejectPromotion: (id: number, reason: string) => handleResponse(api.post(`lifecycle/reject/${id}`, { reason })),
 
-    getTracks: (options: { mine?: boolean } = {}) => handleResponse(api.get<Track[]>(`tracks${options.mine ? '?mine=true' : ''}`)),
+    getTracks: (options: { mine?: boolean; scope?: 'all' | 'public' | 'private' } = {}) => {
+        const params = new URLSearchParams();
+        if (options.mine) params.set('mine', 'true');
+        if (options.scope && options.scope !== 'all') params.set('scope', options.scope);
+        const qs = params.toString();
+        return handleResponse(api.get<Track[]>(`tracks${qs ? `?${qs}` : ''}`));
+    },
     getTrack: (id: string | number) => handleResponse(api.get<Track>(`tracks/${encodeURIComponent(String(id))}`)),
 
     getPlaylists: () => handleResponse(api.get<Playlist[]>('playlists')),

@@ -16,6 +16,7 @@ export const AdminArtistsList = () => {
   const [loading, setLoading] = useState(true);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  const [scopeFilter, setScopeFilter] = useState<"all" | "instance" | "library">("all");
   const isAdmin = role === 'admin' || role === 'super_user' || user?.isRootAdmin;
 
   const loadArtists = async () => {
@@ -41,10 +42,14 @@ export const AdminArtistsList = () => {
     return () => window.removeEventListener("refresh-admin-artists", loadArtists);
   }, []);
 
-  const filteredArtists = artists.filter(artist => 
-    artist.name?.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    artist.slug?.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  const filteredArtists = artists.filter(artist => {
+    if (scopeFilter === "instance" && artist.isLibraryArtist) return false;
+    if (scopeFilter === "library" && !artist.isLibraryArtist) return false;
+    return (
+      artist.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      artist.slug?.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  });
 
   const handleSelectAll = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.checked) {
@@ -118,15 +123,40 @@ export const AdminArtistsList = () => {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col md:flex-row gap-4 items-center justify-between">
-        <div className="relative w-full md:max-w-xs">
-          <User className="absolute left-3 top-1/2 -translate-y-1/2 opacity-30" size={18} />
-          <input
-            type="text"
-            placeholder="Search artists..."
-            className="input input-bordered w-full pl-10 h-10 text-sm"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-          />
+        <div className="flex flex-col sm:flex-row gap-3 items-center w-full md:w-auto">
+          <div className="relative w-full sm:w-64">
+            <User className="absolute left-3 top-1/2 -translate-y-1/2 opacity-30" size={18} />
+            <input
+              type="text"
+              placeholder="Search artists..."
+              className="input input-bordered w-full pl-10 h-10 text-sm"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          <div className="join bg-base-200 w-full sm:w-auto">
+            <button
+              type="button"
+              className={clsx("btn btn-sm join-item flex-1 sm:flex-initial", scopeFilter === "all" && "btn-active")}
+              onClick={() => setScopeFilter("all")}
+            >
+              All ({artists.length})
+            </button>
+            <button
+              type="button"
+              className={clsx("btn btn-sm join-item flex-1 sm:flex-initial", scopeFilter === "instance" && "btn-active")}
+              onClick={() => setScopeFilter("instance")}
+            >
+              Instance ({artists.filter(a => !a.isLibraryArtist).length})
+            </button>
+            <button
+              type="button"
+              className={clsx("btn btn-sm join-item flex-1 sm:flex-initial", scopeFilter === "library" && "btn-active")}
+              onClick={() => setScopeFilter("library")}
+            >
+              Library ({artists.filter(a => a.isLibraryArtist).length})
+            </button>
+          </div>
         </div>
         <div className="text-xs opacity-50 font-mono">
           {filteredArtists.length} {filteredArtists.length === 1 ? 'artist' : 'artists'} found
@@ -202,7 +232,7 @@ export const AdminArtistsList = () => {
                 <td>
                   <div className="avatar">
                     <div className="w-10 h-10 rounded-xl bg-neutral flex items-center justify-center">
-                      {a.photoPath || a.coverImage ? (
+                      {a.coverImage ? (
                         <img src={API.getArtistCoverUrl(a.id, cacheBuster)} alt={a.name} className="object-cover" />
                       ) : (
                         <User size={20} className="opacity-30" />
@@ -218,9 +248,12 @@ export const AdminArtistsList = () => {
                 </td>
                 <td>
                    <div className="flex flex-col gap-1">
+                      {a.isLibraryArtist && <span className="badge badge-ghost badge-xs">Library</span>}
                       {a.isReleasing && <span className="badge badge-primary badge-xs">Releasing</span>}
                       {a.hasPublicContent ? (
                           <span className="badge badge-success badge-xs gap-1"><Globe size={10}/> Public</span>
+                      ) : !a.isLibraryArtist && Number(a.id) !== -1 ? (
+                          <span className="badge badge-warning badge-outline badge-xs">No releases</span>
                       ) : (
                           <span className="badge badge-ghost badge-xs">Private</span>
                       )}

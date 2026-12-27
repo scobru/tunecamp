@@ -1,5 +1,6 @@
 import path from "path";
 import type { DatabaseService, Album, Release, Track, TrackDTO, AlbumDTO } from "../../core/database.js";
+import { DRIVE_SERVICE } from "../storage/drive-constants.js";
 
 /**
  * Shared DTO Mappers for Catalog and Discovery services.
@@ -7,6 +8,13 @@ import type { DatabaseService, Album, Release, Track, TrackDTO, AlbumDTO } from 
  */
 
 export function mapTrackDTO(t: Track, database: DatabaseService, username?: string): TrackDTO {
+    const hasAlbumCoverField = "album_cover_path" in t;
+    const albumHasCover = hasAlbumCoverField ? Boolean((t as any).album_cover_path) : true;
+    const isDriveWithoutArt = t.service === DRIVE_SERVICE && !t.external_artwork && !(t as any).album_cover_path;
+    const coverUrl = t.external_artwork
+        ? `/api/tracks/${t.id}/cover`
+        : (t.album_id && albumHasCover && !isDriveWithoutArt ? `/api/albums/${t.album_id}/cover` : null);
+
     return {
         ...t,
         albumId: t.album_id,
@@ -18,7 +26,7 @@ export function mapTrackDTO(t: Track, database: DatabaseService, username?: stri
         artistName: t.artist_name || null,
         path: t.file_path,
         filename: t.file_path ? path.basename(t.file_path) : undefined,
-        coverUrl: t.external_artwork ? `/api/tracks/${t.id}/cover` : (t.album_id ? `/api/albums/${t.album_id}/cover` : null),
+        coverUrl,
         waveform: t.waveform || (t.file_path ? `/api/waveform/${t.id}` : null),
         starred: username ? database.isStarred(username, 'track', String(t.id)) : false,
         rating: username ? database.getItemRating(username, 'track', String(t.id)) : 0

@@ -313,6 +313,17 @@ export class ArtistRepository {
         return row ? row.count : 0;
     }
 
+    getArtistIdsWithCover(): Set<number> {
+        const rows = this.db.prepare(`
+            SELECT id AS artist_id FROM artists WHERE photo_path IS NOT NULL AND photo_path != ''
+            UNION
+            SELECT artist_id FROM albums WHERE artist_id IS NOT NULL AND cover_path IS NOT NULL AND cover_path != ''
+            UNION
+            SELECT artist_id FROM tracks WHERE artist_id IS NOT NULL AND external_artwork IS NOT NULL AND external_artwork != ''
+        `).all() as { artist_id: number }[];
+        return new Set(rows.map(r => r.artist_id));
+    }
+
     getMissingMetadata(filter: 'photo' | 'bio' | 'links'): Artist[] {
         let condition = "";
         switch (filter) {

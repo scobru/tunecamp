@@ -172,6 +172,54 @@ describe('Playlists Routes', () => {
             await list('cache-a');
             expect(mockDatabase.getPlaylistCovers).toHaveBeenCalledTimes(3);
         });
+
+        test('builds dynamic genre mixes strictly from PUBLIC_STAGE even for admins and requires at least 3 tracks', async () => {
+            mockDatabase.getGenres.mockReturnValue(['techno', 'ambient', 'noise']);
+            mockDatabase.getGenreTrackCounts.mockReturnValue(new Map([
+                ['techno', 5],
+                ['ambient', 3],
+                ['noise', 1],
+            ]));
+            mockDatabase.getGenreCovers.mockReturnValue(new Map([
+                ['techno', ['/api/albums/10/cover']],
+            ]));
+
+            const response = await request(app)
+                .get('/api/playlists')
+                .set('x-username', 'admin-genre-check')
+                .set('x-is-admin', 'true');
+
+            expect(response.status).toBe(200);
+            expect(mockDatabase.getGenres).toHaveBeenCalledWith('PUBLIC_STAGE');
+            expect(mockDatabase.getGenreTrackCounts).toHaveBeenCalledWith('PUBLIC_STAGE');
+            expect(mockDatabase.getGenreCovers).toHaveBeenCalledWith('PUBLIC_STAGE');
+
+            const dynamic = response.body.filter((p: any) => String(p.id).startsWith('genre:'));
+            expect(dynamic.map((p: any) => ({ id: p.id, trackCount: p.trackCount }))).toEqual([
+                { id: 'genre:techno', trackCount: 5 },
+                { id: 'genre:ambient', trackCount: 3 },
+            ]);
+        });
+
+        test('excludes private genre tags from admin playlist listing', async () => {
+            mockDatabase.getGenres.mockImplementation((profile: any) =>
+                profile === 'PUBLIC_STAGE' ? ['house'] : ['house', '!!!', '.'],
+            );
+            mockDatabase.getGenreTrackCounts.mockImplementation((profile: any) =>
+                profile === 'PUBLIC_STAGE'
+                    ? new Map([['house', 4]])
+                    : new Map([['house', 4], ['!!!', 2], ['.', 1]]),
+            );
+
+            const response = await request(app)
+                .get('/api/playlists')
+                .set('x-username', 'admin-private-genre-check')
+                .set('x-is-admin', 'true');
+
+            expect(response.status).toBe(200);
+            const names = response.body.filter((p: any) => String(p.id).startsWith('genre:')).map((p: any) => p.name);
+            expect(names).toEqual(['House Mix']);
+        });
     });
 
     test('list and detail return a cover URL the browser can load', async () => {
