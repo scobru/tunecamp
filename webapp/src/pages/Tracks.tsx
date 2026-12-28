@@ -185,12 +185,12 @@ const Tracks = () => {
                   {formatDuration(track.duration)}
                 </div>
 
-                <div className="list-col-wrap flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 lg:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                   {/* Primary actions stay inline; everything else moves into the
                       overflow menu to keep the row uncluttered. */}
                   <button
                     onClick={() => playTrack(track, filteredTracks)}
-                    className="btn btn-ghost btn-sm btn-circle text-primary tooltip tooltip-top"
+                    className="hidden lg:inline-flex btn btn-ghost btn-sm btn-circle text-primary tooltip tooltip-top"
                     data-tip="Play Track"
                   >
                     <Play size={16} fill="currentColor" />

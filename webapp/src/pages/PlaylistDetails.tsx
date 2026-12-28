@@ -38,8 +38,7 @@ function toPlayableTrack(t: Track | UserPlaylistTrack): Track {
   const track = t as Track;
   return {
     ...track,
-    streamUrl: (track as any).url || API.getStreamUrl(String(track.id)),
-    coverUrl: track.coverUrl || (track.albumId ? API.getAlbumCoverUrl(String(track.albumId)) : `/api/tracks/${track.id}/cover`)
+    streamUrl: (track as any).url || API.getStreamUrl(String(track.id))
   };
 }
 
