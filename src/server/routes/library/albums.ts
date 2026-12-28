@@ -5,7 +5,7 @@ import type { DatabaseService, Album, Track } from "../../core/database.js";
 import type { CatalogService } from "../../modules/catalog/catalog.service.js";
 import type { DiscoveryService } from "../../modules/catalog/discovery.service.js";
 import type { AuthenticatedRequest } from "../../middleware/auth.js";
-import { getPlaceholderSVG } from "../../../utils/audioUtils.js";
+import { sendMissingCover } from "../../common/cover-placeholder.js";
 import { resolveSafePath } from "../../../utils/fileUtils.js";
 import { wrapAsync } from "../../middleware/error-handling.js";
 import { NotFoundError, ForbiddenError, BadRequestError } from "../../common/errors.js";
@@ -269,9 +269,7 @@ export function createAlbumsRoutes(container: ServiceContainer): Router {
                 if (results && results.length > 0 && results[0].coverUrl) {
                     return res.redirect(results[0].coverUrl);
                 }
-                const svg = getPlaceholderSVG("No Cover");
-                res.setHeader("Content-Type", "image/svg+xml");
-                return res.send(svg);
+                return sendMissingCover(req, res);
             }
 
             let album = null;
@@ -306,10 +304,7 @@ export function createAlbumsRoutes(container: ServiceContainer): Router {
                 }
             }
             
-            const svg = getPlaceholderSVG(album?.title || "No Cover");
-            res.setHeader("Content-Type", "image/svg+xml");
-            res.setHeader("Cache-Control", "public, max-age=3600");
-            return res.send(svg);
+            return sendMissingCover(req, res, album?.title);
         } catch (e) {
             res.status(500).send("Error loading cover");
         }

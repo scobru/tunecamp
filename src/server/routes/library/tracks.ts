@@ -9,6 +9,7 @@ import type { Album, Release, Track, TrackDTO, AlbumDTO } from "../../core/datab
 import type { AuthenticatedRequest } from "../../middleware/auth.js";
 import { wrapAsync } from "../../middleware/error-handling.js";
 import { BadRequestError, ForbiddenError, NotFoundError } from "../../common/errors.js";
+import { sendMissingCover } from "../../common/cover-placeholder.js";
 import { serveCachedList, invalidateListCacheOnMutation } from "../../common/list-cache.js";
 
 // Set ffmpeg path
@@ -416,12 +417,12 @@ export function createTracksRoutes(container: ServiceContainer): Router {
             if (!artworkPath) throw new BadRequestError("Invalid path");
             if (await fs.pathExists(artworkPath)) return res.sendFile(path.resolve(artworkPath), { maxAge: 86400000 });
         }
-        if (track.album_id) return res.redirect(`/api/albums/${track.album_id}/cover`);
+        if (track.album_id) {
+            const query = req.query.fallback === "none" ? "?fallback=none" : "";
+            return res.redirect(`/api/albums/${track.album_id}/cover${query}`);
+        }
 
-        const { getPlaceholderSVG } = await import("../../../utils/audioUtils.js");
-        const svg = getPlaceholderSVG(track.title || "No Cover");
-        res.setHeader("Content-Type", "image/svg+xml").setHeader("Cache-Control", "public, max-age=3600");
-        return res.send(svg);
+        return sendMissingCover(req, res, track.title);
     }));
 
     /**

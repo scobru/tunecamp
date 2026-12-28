@@ -23,6 +23,7 @@ describe('cover routes stay inside musicDir', () => {
         const library = {
             getRelease: item, getReleaseBySlug: item, getAlbum: item, getAlbumBySlug: item,
             getArtist: item, getArtistBySlug: item,
+            getTracksByAlbum: () => [], getReleaseTracks: () => [],
         };
         const container = { database: library, library, musicDir, social: {}, identity: {}, config: { musicDir } } as any;
         app = express();
@@ -42,5 +43,13 @@ describe('cover routes stay inside musicDir', () => {
         expect(await read()).toBe('COVER');
         imagePath = '../private.txt';
         expect(await read()).not.toContain('PRIVATE');
+    });
+
+    test.each(['releases', 'albums'])('GET /%s/1/cover without an image', async (route) => {
+        imagePath = '';
+        const placeholder = await request(app).get(`/${route}/1/cover`);
+        expect(placeholder.status).toBe(200);
+        expect(placeholder.headers['content-type']).toContain('image/svg+xml');
+        expect((await request(app).get(`/${route}/1/cover?fallback=none`)).status).toBe(404);
     });
 });

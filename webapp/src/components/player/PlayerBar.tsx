@@ -14,7 +14,6 @@ import {
 	ListMusic,
 	Shuffle,
 	Repeat,
-	Music,
 	Radio,
 	Download,
 	Maximize2,
@@ -28,11 +27,10 @@ import * as ColorThiefReactModule from "color-thief-react";
 import { LyricsPanel } from "./LyricsPanel";
 import { QueuePanel } from "./QueuePanel";
 import { PlayerCanvas } from "./PlayerCanvas";
-import { useConfigStore } from "../../stores/useConfigStore";
 import { formatDuration } from "../../utils/format";
 import { notify } from "../../utils/notify";
 import { useNowPlayingHeartbeat } from "../../hooks/useNowPlayingHeartbeat";
-import { fixRelativeUrl } from "../../utils/url";
+import { useTrackCover } from "../../hooks/useTrackCover";
 
 // Robust interop for color-thief-react which has inconsistent exports across versions/builds
 const ColorThiefReact: any = ColorThiefReactModule;
@@ -52,13 +50,15 @@ const PlayerBackground = ({ coverUrl }: { coverUrl: string }) => {
 			})
 		: { data: null };
 
-	const dominantColor = colorResult?.data;
+	const dominantColor = coverUrl ? colorResult?.data : null;
 
 	useEffect(() => {
 		if (dominantColor) {
 			setDominantColor(dominantColor);
+		} else if (!coverUrl) {
+			setDominantColor(null);
 		}
-	}, [dominantColor, setDominantColor]);
+	}, [coverUrl, dominantColor, setDominantColor]);
 
 	return (
 		<div
@@ -73,7 +73,6 @@ const PlayerBackground = ({ coverUrl }: { coverUrl: string }) => {
 };
 
 export const PlayerBar = () => {
-	const { cacheBuster } = useConfigStore();
 	useNowPlayingHeartbeat();
 	const { currentTime, progress, duration } = usePlayerStore(
 		useShallow((state) => ({
@@ -512,30 +511,7 @@ export const PlayerBar = () => {
 		return () => window.removeEventListener("player:seek", onSeek);
 	}, [handleSeek]);
 
-	const isCoverlessDriveTrack =
-		currentTrack != null &&
-		(currentTrack as any).service === "google-drive" &&
-		!currentTrack.file_path &&
-		!currentTrack.path &&
-		!currentTrack.coverImage &&
-		!currentTrack.coverUrl;
-
-	let coverUrl = currentTrack && !isCoverlessDriveTrack
-		? currentTrack.coverImage ||
-			currentTrack.coverUrl ||
-			(currentTrack.albumId
-				? API.getAlbumCoverUrl(currentTrack.albumId, cacheBuster)
-				: "") ||
-			(currentTrack.id
-				? API.getTrackCoverUrl(currentTrack.id, cacheBuster)
-				: "") ||
-			(currentTrack.artistId
-				? API.getArtistCoverUrl(currentTrack.artistId, cacheBuster)
-				: "")
-		: "";
-
-	// Fix relative paths that might be missing the root / or /api
-	coverUrl = fixRelativeUrl(coverUrl);
+	const { coverUrl, onCoverError } = useTrackCover(currentTrack);
 
 	if (!currentTrack)
 		return (
@@ -605,7 +581,7 @@ export const PlayerBar = () => {
 
 	return (
 		<>
-			<div className="fixed bottom-0 left-0 right-0 h-24 backdrop-blur-3xl bg-base-100/60 border-t border-base-content/5 shadow-level-3 px-4 lg:px-8 flex items-center justify-between gap-4 z-50">
+			<div className="fixed bottom-0 left-0 right-0 h-24 backdrop-blur-3xl bg-base-100/60 border-t border-base-content/5 shadow-level-3 px-4 lg:px-8 flex flex-wrap lg:flex-nowrap items-center content-center justify-between gap-x-2 gap-y-1 lg:gap-4 z-50">
 				<PlayerBackground coverUrl={coverUrl} />
 
 				<audio
@@ -621,21 +597,16 @@ export const PlayerBar = () => {
 				{/* Disposable deck for crossfades (outgoing-track tail). */}
 				<audio ref={fadeDeckRef} className="hidden" />
 
-				{/* Track Info */}
-				<div className="flex items-center gap-4 w-1/2 lg:w-1/4 min-w-0">
-					<div className="relative shrink-0">
-						{coverUrl ? (
-							<img
-								src={coverUrl}
-								alt="Cover"
-								className="w-10 h-10 lg:w-16 lg:h-16 rounded-xl bg-base-300 shadow-level-2 object-cover ring-1 ring-white/10"
-							/>
-						) : (
-							<div className="w-10 h-10 lg:w-16 lg:h-16 rounded-xl bg-base-300 shadow-level-2 flex items-center justify-center ring-1 ring-white/10">
-								<Music className="opacity-20" size={20} />
-							</div>
-						)}
-					</div>
+				{/* Track Info. On small screens the whole area opens the full-screen player. */}
+				<div className="relative flex items-center gap-3 lg:gap-4 flex-1 basis-0 lg:flex-none lg:basis-auto lg:w-1/4 min-w-0">
+					{coverUrl && (
+						<img
+							src={coverUrl}
+							alt="Cover"
+							onError={onCoverError}
+							className="w-12 h-12 lg:w-16 lg:h-16 shrink-0 rounded-lg lg:rounded-xl bg-base-300 shadow-level-2 object-cover ring-1 ring-white/10"
+						/>
+					)}
 
 					<div className="min-w-0">
 						{albumDetailTarget ? (
@@ -663,11 +634,17 @@ export const PlayerBar = () => {
 							</p>
 						)}
 					</div>
+					<button
+						type="button"
+						aria-label="Open full screen view"
+						className="absolute inset-0 lg:hidden"
+						onClick={toggleCanvas}
+					/>
 				</div>
 
 				{/* Controls & Waveform */}
-				<div className="flex flex-col items-center flex-1 max-w-xl gap-1">
-					<div className="flex items-center gap-3 lg:gap-6">
+				<div className="contents lg:flex flex-col items-center flex-1 max-w-xl gap-1">
+					<div className="flex items-center gap-1 lg:gap-6">
 						<button
 							aria-label="Toggle shuffle"
 							className={clsx(
@@ -684,7 +661,7 @@ export const PlayerBar = () => {
 
 						<button
 							aria-label="Previous track"
-							className="btn btn-ghost btn-sm btn-circle opacity-70 hover:opacity-100 tooltip tooltip-top"
+							className="hidden lg:flex btn btn-ghost btn-sm btn-circle opacity-70 hover:opacity-100 tooltip tooltip-top"
 							onClick={prev}
 							data-tip="Previous Track"
 						>
@@ -717,7 +694,7 @@ export const PlayerBar = () => {
 
 						<button
 							aria-label="Next track"
-							className="btn btn-ghost btn-sm btn-circle opacity-70 hover:opacity-100 tooltip tooltip-top"
+							className="btn btn-ghost btn-md lg:btn-sm btn-circle opacity-70 hover:opacity-100 tooltip tooltip-top"
 							onClick={next}
 							data-tip="Next Track"
 						>
@@ -748,7 +725,7 @@ export const PlayerBar = () => {
 						</button>
 					</div>
 
-					<div className="w-full flex items-center gap-4 text-[11px] lg:text-xs font-black tracking-normal opacity-40 h-6">
+					<div className="order-last lg:order-none w-full flex items-center gap-3 lg:gap-4 text-[11px] lg:text-xs font-black tracking-normal opacity-60 lg:opacity-40 h-6">
 						<span className="w-8 lg:w-10 text-right tabular-nums">
 							{formatDuration(
 								isSeeking ? (localProgress / 100) * duration : currentTime,
@@ -812,12 +789,12 @@ export const PlayerBar = () => {
 							onChange={(e) => setVolume(parseFloat(e.target.value))}
 						/>
 					</div>
-					<div className="flex gap-1 h-10 items-center border-l border-base-content/5 pl-2 lg:pl-4 ml-1 lg:ml-2">
+					<div className="flex gap-1 h-10 items-center lg:border-l border-base-content/5 lg:pl-4 lg:ml-2">
 						<div className="dropdown dropdown-top dropdown-end">
 							<button
 								aria-label="Toggle more"
 								tabIndex={0}
-								className="btn btn-ghost btn-sm btn-square opacity-40 hover:opacity-100"
+								className="btn btn-ghost btn-md lg:btn-sm btn-square opacity-60 lg:opacity-40 hover:opacity-100"
 							>
 								<MoreVertical size={18} />
 							</button>
@@ -825,6 +802,11 @@ export const PlayerBar = () => {
 								tabIndex={0}
 								className="dropdown-content z-[60] menu p-2 shadow-level-1 bg-base-300 rounded-2xl w-56 border border-base-content/10 mb-4"
 							>
+								<li className="lg:hidden">
+									<a onClick={toggleQueue}>
+										<ListMusic size={16} /> Queue
+									</a>
+								</li>
 								<li className="lg:hidden">
 									<a onClick={toggleShuffle}>
 										<Shuffle
@@ -932,7 +914,7 @@ export const PlayerBar = () => {
 						<button
 							aria-label="Toggle queue"
 							className={clsx(
-								"btn btn-ghost btn-sm btn-square opacity-40 hover:opacity-100 tooltip tooltip-top",
+								"hidden lg:flex btn btn-ghost btn-sm btn-square opacity-40 hover:opacity-100 tooltip tooltip-top",
 							)}
 							onClick={toggleQueue}
 							data-tip="Play Queue"
