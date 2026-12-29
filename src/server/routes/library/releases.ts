@@ -10,7 +10,7 @@ import { BadRequestError, ForbiddenError, NotFoundError } from "../../common/err
 import { serveCachedList, invalidateListCacheOnMutation } from "../../common/list-cache.js";
 import path from "path";
 import fs from "fs-extra";
-import { getPlaceholderSVG } from "../../../utils/audioUtils.js";
+import { sendMissingCover } from "../../common/cover-placeholder.js";
 import { resolveSafePath } from "../../../utils/fileUtils.js";
 import { resolveReleaseDir } from "../../common/release-dir.js";
 
@@ -441,9 +441,7 @@ export function createReleaseRouter(container: ServiceContainer): Router {
             if (param.startsWith("ext:")) {
                 // Search for external metadata if metadata service was available here
                 // For now, return placeholder or fallback
-                const svg = getPlaceholderSVG("No Cover");
-                res.setHeader("Content-Type", "image/svg+xml");
-                return res.send(svg);
+                return sendMissingCover(req, res);
             }
 
             let release = null;
@@ -475,10 +473,7 @@ export function createReleaseRouter(container: ServiceContainer): Router {
                 }
             }
             
-            const svg = getPlaceholderSVG(release?.title || "No Cover");
-            res.setHeader("Content-Type", "image/svg+xml");
-            res.setHeader("Cache-Control", "public, max-age=3600");
-            return res.send(svg);
+            return sendMissingCover(req, res, release?.title);
         } catch (e) {
             console.error("Error loading release cover:", e);
             res.status(500).send("Error loading cover");

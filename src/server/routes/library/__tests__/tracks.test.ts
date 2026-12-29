@@ -586,6 +586,14 @@ describe('Tracks Routes', () => {
             const res = await request(app).get('/tracks/1/cover');
             expect(res.status).toBe(302);
             expect(res.headers.location).toBe('/api/albums/9/cover');
+            const strict = await request(app).get('/tracks/1/cover?fallback=none');
+            expect(strict.headers.location).toBe('/api/albums/9/cover?fallback=none');
+        });
+
+        test('404s instead of the placeholder with ?fallback=none', async () => {
+            (mockDatabase.getTrack as jest.Mock).mockReturnValue({ id: 1, title: 'No Cover Here' });
+            const res = await request(app).get('/tracks/1/cover?fallback=none');
+            expect(res.status).toBe(404);
         });
 
         test('falls back to a placeholder svg', async () => {

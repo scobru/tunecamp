@@ -104,6 +104,7 @@ const createMockStore = (overrides = {}) => ({
 	toggleLyrics: vi.fn(),
 	toggleQueue: vi.fn(),
 	toggleCanvas: vi.fn(),
+	setDominantColor: vi.fn(),
 	...overrides,
 });
 
@@ -114,7 +115,9 @@ beforeEach(() => {
 });
 
 const renderPlayer = (storeOverrides = {}) => {
-	mockUsePlayerStore.mockReturnValue(createMockStore(storeOverrides));
+	const store = createMockStore(storeOverrides);
+	mockUsePlayerStore.mockImplementation(((selector?: (s: typeof store) => unknown) =>
+		selector ? selector(store) : store) as any);
 	render(
 		<MemoryRouter>
 			<PlayerBar />
@@ -294,5 +297,36 @@ it("opens lyrics panel when lyrics option is clicked", () => {
 		} finally {
 			playSpy.mockRestore();
 		}
+	});
+
+	it("hides the cover box when the track has no cover", () => {
+		const coverlessDrive = {
+			...mockTrack,
+			coverUrl: null,
+			streamUrl: undefined,
+			service: "google-drive",
+			filename: undefined,
+		};
+		renderPlayer({ currentTrack: coverlessDrive });
+		expect(screen.queryByAltText("Cover")).not.toBeInTheDocument();
+	});
+
+	it("asks for no placeholder and hides the cover when the image fails", () => {
+		renderPlayer({
+			currentTrack: { ...mockTrack, coverUrl: "/api/tracks/1/cover" },
+		});
+		const cover = screen.getByAltText("Cover");
+		expect(cover).toHaveAttribute("src", "/api/tracks/1/cover?fallback=none");
+		fireEvent.error(cover);
+		expect(screen.queryByAltText("Cover")).not.toBeInTheDocument();
+	});
+
+	it("opens the full screen view from the track info", () => {
+		const toggleCanvas = vi.fn();
+		renderPlayer({ toggleCanvas });
+		fireEvent.click(
+			screen.getByRole("button", { name: /full screen view/i }),
+		);
+		expect(toggleCanvas).toHaveBeenCalledOnce();
 	});
 });

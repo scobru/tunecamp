@@ -667,7 +667,7 @@ const AlbumDetails = () => {
            <h2 className="text-sm font-black tracking-[0.2em] opacity-60">Tracklist</h2>
            <div className="flex items-center gap-6 text-xs font-black tracking-normal opacity-40">
               <span className="hidden md:block">Duration</span>
-              <span className="w-8"></span>
+              <span className="w-26"></span>
            </div>
         </div>
 
@@ -748,12 +748,12 @@ const AlbumDetails = () => {
                    {formatDuration(track.duration)}
                 </div>
 
-                <div className="list-col-wrap flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                <div className="flex items-center gap-1 lg:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                   {/* Primary actions stay inline; secondary actions move into the
                       overflow menu to keep the row uncluttered. */}
                   <button
                     onClick={() => playTrack(track, album.tracks!)}
-                    className="btn btn-ghost btn-sm btn-circle text-primary"
+                    className="hidden lg:inline-flex btn btn-ghost btn-sm btn-circle text-primary"
                     aria-label={`Play ${track.title}`}
                     title="Play Track"
                   >

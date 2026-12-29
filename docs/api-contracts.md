@@ -58,6 +58,7 @@ The website player's cross-device library. Wildcard CORS for requests without co
 | `GET` | `/api/releases/:id/download` | Download a ZIP of a release's local audio files. Resolves numeric id or slug; private releases gated to owner/admin, and the same distribution-mode gate as the single-track route applies |
 | `GET` | `/api/waveform/:id` | Waveform data for visualisation |
 | `GET` | `/api/releases/:id/artwork/:filename` | Serve additional release artwork securely |
+| `GET` | `/api/{tracks,albums,releases}/:id/cover` | Cover image; falls back to a generated placeholder SVG, or answers `404` with `?fallback=none` |
 | `GET` | `/api/playlists` | Members-only list of user/public playlists plus dynamic `<Genre> Mix` playlists generated strictly from public catalog tracks with at least 3 tracks |
 
 ### Free Samples (`/api/samples`)
