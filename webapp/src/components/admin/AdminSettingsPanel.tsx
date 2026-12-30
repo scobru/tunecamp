@@ -5,6 +5,7 @@ import { Save, CheckCircle2, Palette, Cog, Layout, Wallet, Shield, OctagonAlert,
 import type { SiteSettings } from "../../types";
 import { useWalletStore } from "../../stores/useWalletStore";
 import { TuneCampFactory, TuneCampCheckout } from "shogun-contracts-sdk";
+import { GenreMixesField } from "./GenreMixesField";
 import { applyThemeFont } from "../../utils/themeFont";
 
 export const AdminSettingsPanel = () => {
@@ -604,6 +605,11 @@ export const AdminSettingsPanel = () => {
                   />
                 </label>
               </div>
+
+              <GenreMixesField
+                value={settings.genreMixes}
+                onChange={(genreMixes) => setSettings({ ...settings, genreMixes })}
+              />
             </div>
           )}
 

@@ -371,6 +371,7 @@ export const adminApi = {
     resetUserPassword: (id: string, password: string) => handleResponse(api.put(`admin/system/users/${id}/password`, { password })),
     
     // --- Admin: Settings ---
+    getPublicGenres: () => handleResponse(api.get<{ name: string; trackCount: number }[]>('admin/genres')),
     getAdminSettings: () => handleResponse(api.get<SiteSettings>('admin/settings')),
     updateSettings: (data: Partial<SiteSettings>) => handleResponse(api.put<SiteSettings>('admin/settings', data)),
 

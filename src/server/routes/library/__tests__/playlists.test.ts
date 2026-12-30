@@ -24,6 +24,7 @@ describe('Playlists Routes', () => {
             removeTrackFromPlaylist: jest.fn(),
             getTrack: jest.fn(),
             getAlbum: jest.fn(),
+            getSetting: jest.fn(),
             getGenres: jest.fn().mockReturnValue([]),
             getGenreTrackCounts: jest.fn().mockReturnValue(new Map()),
             getGenreCovers: jest.fn().mockReturnValue(new Map()),
@@ -199,6 +200,29 @@ describe('Playlists Routes', () => {
                 { id: 'genre:techno', trackCount: 5 },
                 { id: 'genre:ambient', trackCount: 3 },
             ]);
+        });
+
+        test('lists only the genres chosen by the admin, with no minimum, and hides the others', async () => {
+            mockDatabase.getSetting.mockImplementation((k: string) => k === 'genreMixes' ? '["Noise","gone"]' : undefined);
+            mockDatabase.getGenres.mockReturnValue(['techno', 'noise']);
+            mockDatabase.getGenreTrackCounts.mockReturnValue(new Map([['techno', 5], ['noise', 1]]));
+            mockDatabase.getTracksByGenre = jest.fn().mockReturnValue([]);
+
+            const list = await request(app).get('/api/playlists').set('x-username', 'chosen-genres');
+            const ids = list.body.map((p: any) => String(p.id)).filter((id: string) => id.startsWith('genre:'));
+            expect(ids).toEqual(['genre:noise']);
+
+            expect((await request(app).get('/api/playlists/genre:noise')).status).toBe(200);
+            expect((await request(app).get('/api/playlists/genre:techno')).status).toBe(404);
+        });
+
+        test('an empty choice turns every genre mix off', async () => {
+            mockDatabase.getSetting.mockReturnValue('[]');
+            mockDatabase.getGenres.mockReturnValue(['techno']);
+            mockDatabase.getGenreTrackCounts.mockReturnValue(new Map([['techno', 5]]));
+
+            const list = await request(app).get('/api/playlists').set('x-username', 'no-genres');
+            expect(list.body.some((p: any) => String(p.id).startsWith('genre:'))).toBe(false);
         });
 
         test('excludes private genre tags from admin playlist listing', async () => {

@@ -12,6 +12,7 @@ import {
 import { taskManager } from "../../modules/workers/task-manager.js";
 import { VisibilityProfile } from "../../common/visibility.js";
 import { sanitizeFilename } from "../../../utils/audioUtils.js";
+import { listGenreMixes } from "../../common/genre-mixes.js";
 import type { ServiceContainer } from "../../core/container.js";
 import type { AuthenticatedRequest } from "../../middleware/auth.js";
 
@@ -454,12 +455,10 @@ export function createMcpServer(
                     }
 
                     if (includeDynamic) {
-                        const genres = library.getGenres(profile);
-                        const genreCounts = library.getGenreTrackCounts(profile);
+                        const genres = listGenreMixes(library, database);
                         lines.push("", `Dynamic Genre Playlists (${genres.length}):`);
-                        for (const genre of genres) {
-                            const count = genreCounts.get(genre.toLowerCase()) || 0;
-                            lines.push(`- [genre:${genre}] "${genre}" (${count} tracks)`);
+                        for (const { name, trackCount } of genres) {
+                            lines.push(`- [genre:${name}] "${name}" (${trackCount} tracks)`);
                         }
                     }
 

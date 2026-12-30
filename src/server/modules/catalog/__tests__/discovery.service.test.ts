@@ -16,6 +16,8 @@ const mockDb: any = {
     getStats: jest.fn(async () => ({ tracks: 0, totalTracks: 0, albums: 0, genres: [], genresCount: 0 })),
     getAlbums: jest.fn(() => []),
     getPublicTracksCount: jest.fn(() => 0),
+    getSetting: jest.fn(),
+    getGenreTrackCounts: jest.fn(() => new Map()),
     getGenres: jest.fn(() => []),
     search: jest.fn(() => ({ artists: [], albums: [], tracks: [] })),
     getTracksByOwner: jest.fn(() => []),
@@ -183,6 +185,18 @@ describe('DiscoveryService.getOverview / getGenres / search', () => {
         expect(overview.stats.albums).toBe(1);
         expect(overview.stats.tracks).toBe(3);
         expect(overview.stats.genresCount).toBe(2);
+    });
+
+    test('getOverview offers only the genre mixes chosen by the admin', async () => {
+        (mockDb.getStats as jest.Mock).mockResolvedValue({ genres: ['house', 'jazz', 'rock'], genresCount: 3 });
+        (mockDb.getAlbums as jest.Mock).mockReturnValue([]);
+        (mockDb.getGenres as jest.Mock).mockReturnValue(['jazz', 'rock']);
+        expect((await service.getOverview(true)).stats.genreMixes).toEqual(['house', 'jazz', 'rock']);
+
+        (mockDb.getSetting as jest.Mock).mockReturnValueOnce('["Jazz"]').mockReturnValueOnce('["Jazz"]');
+        const { stats } = await service.getOverview(true);
+        expect(stats.genreMixes).toEqual(['jazz']);
+        expect(stats.genresCount).toBe(3);
     });
 
     test('getGenres delegates to the DB with the right visibility profile', () => {

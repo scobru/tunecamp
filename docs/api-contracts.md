@@ -59,7 +59,7 @@ The website player's cross-device library. Wildcard CORS for requests without co
 | `GET` | `/api/waveform/:id` | Waveform data for visualisation |
 | `GET` | `/api/releases/:id/artwork/:filename` | Serve additional release artwork securely |
 | `GET` | `/api/{tracks,albums,releases}/:id/cover` | Cover image; falls back to a generated placeholder SVG, or answers `404` with `?fallback=none` |
-| `GET` | `/api/playlists` | Members-only list of user/public playlists plus dynamic `<Genre> Mix` playlists generated strictly from public catalog tracks with at least 3 tracks |
+| `GET` | `/api/playlists` | Members-only list of user/public playlists plus dynamic `<Genre> Mix` playlists generated strictly from public catalog tracks: the genres chosen in the `genreMixes` setting, or every genre with at least 3 tracks when it is empty. The page of a genre that was not chosen answers `404` |
 
 ### Free Samples (`/api/samples`)
 
@@ -161,6 +161,7 @@ Requires an authenticated curator/artist/admin session (`requireUser`). See [ai-
 | `POST` | `/api/admin/system/rescan` | Trigger a full library rescan |
 | `POST` | `/api/admin/upload/tracks` | Store one or more audio files and scan them into the library (admin/artist only). `releaseSlug` links them to a release; `artist`/`album` name the container. `title` and `trackNum` set one track's title and position and are honoured **only when a single file is sent** — with several files each one keeps its own tags. Used by the release editor to fill an imported tracklist, whose files are rarely tagged the way the release lists them |
 | `POST` | `/api/admin/upload/additional-artworks` | Upload multiple additional artworks/booklets for a release (admin/artist only) |
+| `GET` | `/api/admin/genres` | Genres of the public catalog with their track count, to choose the `genreMixes` setting from (root admin only) |
 | `GET` | `/api/admin/stats` | Server and database usage statistics |
 | `GET` | `/api/admin/system/resources` | Live process/host resource snapshot — CPU, memory, host RAM, SQLite DB size, and running background tasks (root admin only) |
 | `GET` | `/api/admin/storage/overview` | Instance-wide disk usage and per-user breakdown (root admin only) |

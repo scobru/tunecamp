@@ -16,7 +16,7 @@ Quando avvii la stazione, TuneCamp risolve le sorgenti selezionate in una coda d
 2. Assegna un **nome** alla stazione.
 3. Scegli il suo contenuto. Puoi combinare, tramite caselle di controllo, qualsiasi quantità di:
    - **Le tue playlist** — le playlist personalizzate create nell'istanza.
-   - **Mix di genere** — un mix dinamico per ogni genere presente nella tua libreria (es. *Rock Mix*, *Jazz Mix*). Questi mix sono calcolati in tempo reale a partire da ogni traccia contrassegnata con quel genere — non devi gestirli manualmente.
+   - **Mix di genere** — un mix dinamico per genere (es. *Rock Mix*, *Jazz Mix*): i generi scelti in **Admin → Settings → Customize Modules**, oppure ogni genere con almeno 3 brani pubblici. Questi mix sono calcolati in tempo reale a partire da ogni traccia contrassegnata con quel genere — non devi gestirli manualmente.
    I brani di tutte le sorgenti selezionate vengono **uniti in un'unica coda, rimuovendo i duplicati** (una traccia presente in due selezioni viene riprodotta una volta sola).
 4. Abilita facoltativamente l'opzione **Shuffle queue** (Riproduzione casuale).
 5. Fai clic su **Start Radio**.

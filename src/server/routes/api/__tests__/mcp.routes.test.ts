@@ -28,6 +28,7 @@ describe("MCP Routes & Server", () => {
 		db: {
 			prepare: jest.fn(),
 		},
+		getSetting: jest.fn(),
 	};
 
 	const mockScannerService = {

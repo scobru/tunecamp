@@ -38,7 +38,7 @@ const Home = () => {
   const recentAlbums: any[] = (catalog?.recentReleases || []).slice(0, HOME_RELEASES_LIMIT);
   const libraryAlbums: any[] = (catalog?.recentAlbums || []).slice(0, HOME_LIBRARY_LIMIT);
   const stats: any = catalog?.stats || {};
-  const genres: string[] = (stats.genres || []).slice(0, HOME_GENRES_LIMIT);
+  const genres: string[] = (stats.genreMixes || stats.genres || []).slice(0, HOME_GENRES_LIMIT);
 
   const { user, role } = useAuthStore();
   const { currentTrack, isPlaying, togglePlay, progress, duration, playQueue, recentlyPlayed } = usePlayerStore();

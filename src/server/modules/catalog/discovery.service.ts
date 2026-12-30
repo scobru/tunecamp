@@ -9,6 +9,7 @@ import {
     isTrackDtoDownloadable,
     type DownloadAccessLookups,
 } from "../../common/download-access.js";
+import { getSelectedGenres, listGenreMixes } from "../../common/genre-mixes.js";
 import { DRIVE_SERVICE } from "../storage/drive-constants.js";
 
 /**
@@ -143,9 +144,13 @@ export class DiscoveryService {
             publicStats.genres = this.database.getGenres(profile);
             publicStats.genresCount = publicStats.genres.length;
         }
+        // Home links each genre to its mix, so a choice made by the admin applies there too.
+        const genreMixes = getSelectedGenres(this.database)
+            ? listGenreMixes(this.database, this.database).map(g => g.name)
+            : publicStats.genres;
 
         return {
-            stats: publicStats,
+            stats: { ...publicStats, genreMixes },
             releases: recentReleases,
             recentReleases,
             recentAlbums

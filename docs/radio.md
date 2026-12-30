@@ -27,8 +27,9 @@ automatically (see [Monitoring](./monitoring.md) for process health).
 2. Give the station a **name**.
 3. Pick its content. You can combine, with checkboxes, any number of:
    - **Your playlists** — the custom playlists on the instance.
-   - **Genre mixes** — one dynamic mix per genre in your library (e.g. *Rock
-     Mix*, *Jazz Mix*). These are computed live from every track tagged with
+   - **Genre mixes** — one dynamic mix per genre (e.g. *Rock Mix*, *Jazz Mix*):
+     the genres chosen in **Admin → Settings → Customize Modules**, or every
+     genre with at least 3 public tracks. These are computed live from every track tagged with
      that genre — you don't have to maintain them.
    Tracks from all selected sources are **merged into one queue, with
    duplicates removed** (a track in two picks plays once).
