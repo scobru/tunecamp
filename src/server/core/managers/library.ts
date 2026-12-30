@@ -421,7 +421,7 @@ export function createLibraryManager(
             if (description !== undefined) db.prepare("UPDATE playlists SET description = ? WHERE id = ?").run(description || null, id);
         },
         deletePlaylist: (id: number) => { db.prepare("DELETE FROM playlists WHERE id = ?").run(id); },
-        getPlaylistTracks: (id: number) => db.prepare("SELECT t.* FROM tracks t JOIN playlist_tracks pt ON t.id = pt.track_id WHERE pt.playlist_id = ? ORDER BY pt.position").all(id) as any[],
+        getPlaylistTracks: (id: number) => db.prepare("SELECT t.* FROM v_tracks t JOIN playlist_tracks pt ON t.id = pt.track_id WHERE pt.playlist_id = ? ORDER BY pt.position").all(id) as any[],
         getPlaylistCovers(): Map<number, string[]> {
             const rows = db.prepare(`
                 SELECT pt.playlist_id as key, t.album_id as albumId

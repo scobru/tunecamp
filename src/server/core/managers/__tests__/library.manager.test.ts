@@ -478,6 +478,21 @@ describe('Library Manager', () => {
 			expect(db.getPlaylist(playlistId)).toBeUndefined();
 		});
 
+		test('playlist tracks carry the artist and album names of tracks linked only by id', () => {
+			const artistId = db.createArtist('Sly & The Family Stone');
+			const albumId = db.createAlbum({ title: 'A Whole New Thing', slug: 'a-whole-new-thing', artist_id: artistId } as any);
+			const playlistId = db.createPlaylist('Funk', 'admin');
+			// Google Drive tracks: no file path, and the artist only as an id.
+			const drive = { artist_id: artistId, file_path: null, service: 'gdrive', duration: 180 };
+			db.addTrackToPlaylist(playlistId, db.createTrack({ ...drive, title: 'Underdog', album_id: albumId, external_id: 'gdrive:1' } as any));
+			db.addTrackToPlaylist(playlistId, db.createTrack({ ...drive, title: 'Loose', album_id: null, external_id: 'gdrive:2' } as any));
+
+			expect(db.getPlaylistTracks(playlistId).map((t) => [t.title, t.artist_name, t.album_title])).toEqual([
+				['Underdog', 'Sly & The Family Stone', 'A Whole New Thing'],
+				['Loose', 'Sly & The Family Stone', null],
+			]);
+		});
+
 		test('playlist and genre covers list only albums with real artwork, four at most', () => {
 			const playlistId = db.createPlaylist('Collage', 'admin');
 			const albumIds = [null, 'c1.jpg', 'c2.jpg', 'c3.jpg', 'c4.jpg', 'c5.jpg'].map((cover, i) => Number(
