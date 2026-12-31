@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Admins can choose which genres become playlists (`8.10.0`).** **Admin → Settings → Customize Modules → Choose Genre Playlists** lists every genre of the public catalog. Only the checked ones get a `<Genre> Mix`, with no minimum number of tracks; the others leave the library, the radio sources, "Browse by Genre" on Home and the MCP `list_playlists` tool, and their page answers `404`. When the option is off, nothing changes: every genre with at least 3 public tracks gets a mix. `list_playlists` now follows that rule too.
+
 ### Removed
 
 - **Breaking: peer sharing.** Sidecamp can no longer share local folders through an instance. The `/ws/peer` tunnel, every `/api/peers` route, `peerTracks` in `/api/catalog/full`, `peers` in `/api/search/global`, the Peer Sessions panel, the three peer settings and the per-user "Peer Sharing" permission are gone. Use [Spore](https://github.com/scobru/spore) for peer-to-peer file sharing. Tracks already imported into `peer-imports/` stay in the library. The `peer_sessions` and `peer_tracks` tables, which only described live connections, are dropped at startup; the unused `admin.can_peer` column stays. Instance discovery (`/api/community/peers`) and catalog federation are unchanged. See `docs/sidecamp.md`.

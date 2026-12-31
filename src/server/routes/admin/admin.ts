@@ -13,6 +13,8 @@ import {
 	VisibilityProfile,
 } from "../../common/visibility.js";
 
+import { invalidateListCacheOnMutation } from "../../common/list-cache.js";
+import { GENRE_MIXES_SETTING, listPublicGenres, normalizeGenreMixes } from "../../common/genre-mixes.js";
 import { DRIVE_KEY_SETTING } from "../../modules/storage/drive-constants.js";
 import multer from "multer";
 import { discardUploadOnError } from "../../middleware/uploads.js";
@@ -623,10 +625,25 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 	});
 
 	/**
+	 * GET /api/admin/genres
+	 * Genres of the public catalog an admin can enable as playlists
+	 */
+	router.get("/genres", (req: AuthenticatedRequest, res: any) => {
+		if (!req.context || !VisibilityGuardian.can(req.context, Capability.MANAGE_SYSTEM))
+			return res.status(403).json({ error: "Super Root access required" });
+		try {
+			res.json(listPublicGenres(library));
+		} catch (error) {
+			console.error("Error getting genres:", error);
+			res.status(500).json({ error: "Failed to get genres" });
+		}
+	});
+
+	/**
 	 * PUT /api/admin/settings
 	 * Update site settings
 	 */
-	router.put("/settings", async (req: AuthenticatedRequest, res: any) => {
+	router.put("/settings", invalidateListCacheOnMutation, async (req: AuthenticatedRequest, res: any) => {
 		try {
 			// Only root admin can change global settings
 			if (
@@ -690,9 +707,18 @@ export function createAdminRoutes(container: ServiceContainer): Router {
 				brandPrimary,
 				brandAccent,
 				instanceProfile,
+				genreMixes,
 			} = req.body;
 			let settingsChanged = false;
 			const isTrue = (val: any) => val === true || val === "true";
+
+			if (genreMixes !== undefined) {
+				const value = normalizeGenreMixes(genreMixes);
+				if (value === null) {
+					return res.status(400).json({ error: "genreMixes must be a list of genre names" });
+				}
+				identity.setSetting(GENRE_MIXES_SETTING, value);
+			}
 
 			if (hideLive !== undefined) {
 				identity.setSetting("hideLive", isTrue(hideLive) ? "true" : "false");

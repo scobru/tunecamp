@@ -200,6 +200,28 @@ describe("Artist release permission gates", () => {
 	});
 });
 
+describe("Genre playlists setting", () => {
+	const save = (role: string, genreMixes: unknown) =>
+		request(buildApp({ role, userId: 1 })).put("/admin/settings").send({ genreMixes });
+
+	beforeEach(() => jest.clearAllMocks());
+
+	test("stores a cleaned list, or an empty value for automatic mode", async () => {
+		expect((await save("root_admin", '[" House ","House","Jazz"]')).status).toBe(200);
+		expect(mockDatabase.setSetting).toHaveBeenCalledWith("genreMixes", '["House","Jazz"]');
+		await save("root_admin", "");
+		expect(mockDatabase.setSetting).toHaveBeenCalledWith("genreMixes", "");
+	});
+
+	test("rejects malformed values and non-root users", async () => {
+		expect((await save("root_admin", "not json")).status).toBe(400);
+		expect((await save("root_admin", [1])).status).toBe(400);
+		expect((await save("admin", "[]")).status).toBe(403);
+		expect((await request(buildApp({ role: "admin", userId: 1 })).get("/admin/genres")).status).toBe(403);
+		expect(mockDatabase.setSetting).not.toHaveBeenCalledWith("genreMixes", expect.anything());
+	});
+});
+
 describe("Curator (super_user) and Manager (admin) permission boundaries", () => {
 	beforeEach(() => jest.clearAllMocks());
 

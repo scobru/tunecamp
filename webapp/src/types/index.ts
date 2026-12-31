@@ -307,6 +307,8 @@ export interface SiteSettings {
 	hideNetwork?: boolean | string;
 	hideSamples?: boolean | string;
 	hideCollab?: boolean | string;
+	/** JSON array of the genres shown as playlists. Empty = automatic. */
+	genreMixes?: string;
 	membershipMonthlyPrice?: number | string;
 	brandPrimary?: string;
 	brandAccent?: string;
